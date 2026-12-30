@@ -1,0 +1,2361 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Antyoszustwo</title>
+<meta name="claude:search" content="Prototyp aplikacji mobilnej do ochrony przed oszustwami telefonicznymi. Symuluje połączenia przychodzące, ocenia ryzyko numeru (SAFE, UNKNOWN, SUSPICIOUS, HIGH_RISK), ostrzega i pozwala zgłaszać numery. Wygląda jak ekran telefonu z zakładkami, w zestawie panel moderatora i testy akceptacyjne.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Kierunek: spokojne, czytelne narzędzie bezpieczeństwa. Duże cele dotykowe, krój o wysokiej czytelności
+   (z myślą o seniorach), numery telefonów w kroju o stałej szerokości, kolor poziomu zawsze z etykietą i ikoną. */
+:root {
+  --bg: #f2f5f8;
+  --surface: #ffffff;
+  --surface-2: #e9eef3;
+  --ink: #13202c;
+  --ink-2: #485766;
+  --line: #d6dee6;
+  --brand: #0d5c8c;
+  --brand-ink: #ffffff;
+  --safe: #0f7a55;
+  --safe-bg: #e2f3eb;
+  --unknown: #435a73;
+  --unknown-bg: #e6ecf3;
+  --suspicious: #a24b07;
+  --suspicious-bg: #fcefd9;
+  --high: #b0221a;
+  --high-bg: #fce6e3;
+  --focus: #0d5c8c;
+  --font-body: 'Atkinson Hyperlegible', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #0d141b;
+    --surface: #151e27;
+    --surface-2: #1e2933;
+    --ink: #e8eef4;
+    --ink-2: #a6b3c0;
+    --line: #2b3844;
+    --brand: #62b4ea;
+    --brand-ink: #06202f;
+    --safe: #55c79c;
+    --safe-bg: #12352a;
+    --unknown: #a3b6ca;
+    --unknown-bg: #212d3a;
+    --suspicious: #f3a752;
+    --suspicious-bg: #3a2b14;
+    --high: #ff8b80;
+    --high-bg: #3f1d1a;
+    --focus: #62b4ea;
+    color-scheme: dark;
+  }
+}
+:root[data-theme='dark'] {
+  --bg: #0d141b;
+  --surface: #151e27;
+  --surface-2: #1e2933;
+  --ink: #e8eef4;
+  --ink-2: #a6b3c0;
+  --line: #2b3844;
+  --brand: #62b4ea;
+  --brand-ink: #06202f;
+  --safe: #55c79c;
+  --safe-bg: #12352a;
+  --unknown: #a3b6ca;
+  --unknown-bg: #212d3a;
+  --suspicious: #f3a752;
+  --suspicious-bg: #3a2b14;
+  --high: #ff8b80;
+  --high-bg: #3f1d1a;
+  --focus: #62b4ea;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1.45;
+  padding-block: 12px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  -webkit-text-size-adjust: 100%;
+}
+#app { height: 100%; display: flex; justify-content: center; align-items: center; }
+.mono { font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.01em; font-variant-numeric: tabular-nums; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+h1, h2, h3, p, ul { margin: 0; }
+ul { padding: 0; list-style: none; }
+.ic { display: inline-flex; flex: none; }
+
+/* Ramka telefonu */
+.phone {
+  position: relative;
+  width: min(100%, 410px);
+  height: min(100%, 840px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 28px;
+}
+.topbar { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.topbar h1 { flex: 1; font-size: 19px; line-height: 1.2; }
+.brand { color: var(--brand); display: inline-flex; }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 12px; border: 0; background: transparent; color: var(--ink); flex: none; }
+.icon-btn:hover { background: var(--surface-2); }
+.net { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; min-height: 36px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 14px; }
+.net .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--safe); }
+.net.off .dot { background: var(--suspicious); }
+.screen { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; }
+.tabbar { display: grid; grid-template-columns: repeat(5, 1fr); background: var(--surface); border-top: 1px solid var(--line); }
+.tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px 10px; min-height: 58px; border: 0; background: transparent; color: var(--ink-2); font-size: 12.5px; }
+.tab.on { color: var(--brand); font-weight: 700; }
+
+/* Treść */
+.stack { display: flex; flex-direction: column; gap: 14px; }
+.lede { color: var(--ink-2); font-size: 16px; }
+.sec { font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); margin-top: 4px; }
+.sub { font-size: 18px; }
+.fine { font-size: 14px; color: var(--ink-2); }
+.note { font-size: 15px; color: var(--ink-2); background: var(--surface-2); padding: 10px 12px; border-radius: 10px; }
+.ok-note { background: var(--safe-bg); color: var(--safe); }
+.err { min-height: 1.2em; font-size: 15px; color: var(--high); }
+.list { display: flex; flex-direction: column; gap: 8px; }
+.row { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; min-height: 60px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+.row:hover { border-color: var(--brand); }
+.row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.row-title { font-weight: 700; overflow-wrap: anywhere; }
+.row-sub { font-size: 14px; color: var(--ink-2); overflow-wrap: anywhere; }
+.ic.big { color: var(--brand); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.card.summary { align-items: center; text-align: center; }
+.card.summary.good { background: var(--safe-bg); color: var(--safe); border-color: transparent; }
+.card.summary.bad { background: var(--high-bg); color: var(--high); border-color: transparent; }
+.big { font-size: 34px; font-weight: 700; }
+.empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 40px 12px; color: var(--ink-2); }
+.empty h2 { color: var(--ink); font-size: 20px; }
+
+/* Formularze */
+.form { gap: 8px; }
+.lbl { font-size: 15px; color: var(--ink-2); }
+.lbl.strong { color: var(--ink); font-weight: 700; }
+.input { width: 100%; min-height: 48px; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--surface); }
+.input:focus { border-color: var(--brand); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 10px 16px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--surface); font-weight: 700; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn.primary { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+.btn.ok { background: var(--safe); border-color: var(--safe); color: #fff; }
+.btn.danger { background: var(--high); border-color: var(--high); color: #fff; }
+.btn.ghost { background: var(--surface-2); border-color: transparent; }
+.btn.sm { min-height: 42px; padding: 8px 12px; font-size: 15px; }
+.btn.wide { width: 100%; }
+:root[data-theme='dark'] .btn.ok, :root[data-theme='dark'] .btn.danger { color: #0b1117; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .btn.ok, :root:not([data-theme='light']) .btn.danger { color: #0b1117; } }
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.check input { width: 22px; height: 22px; accent-color: var(--brand); }
+.switch { position: relative; display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.sw { width: 50px; height: 30px; border-radius: 999px; background: var(--line); position: relative; transition: background 0.15s; }
+.sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.switch input:checked + .sw { background: var(--safe); }
+.switch input:checked + .sw::after { transform: translateX(20px); }
+.switch input:focus-visible + .sw { outline: 3px solid var(--focus); outline-offset: 2px; }
+.sw-lbl { font-size: 14px; color: var(--ink-2); }
+.setrow { display: flex; align-items: center; gap: 12px; min-height: 56px; }
+.contact { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; flex-wrap: wrap; }
+.msgrow { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
+.msg { font-size: 15px; background: var(--surface-2); border-radius: 10px; padding: 10px 12px; }
+
+/* Etykiety poziomów */
+.lv-SAFE { --lv: var(--safe); --lv-bg: var(--safe-bg); }
+.lv-UNKNOWN { --lv: var(--unknown); --lv-bg: var(--unknown-bg); }
+.lv-SUSPICIOUS { --lv: var(--suspicious); --lv-bg: var(--suspicious-bg); }
+.lv-HIGH_RISK { --lv: var(--high); --lv-bg: var(--high-bg); }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--lv-bg); color: var(--lv); font-weight: 700; font-size: 15px; white-space: nowrap; }
+.chip-sm { padding: 4px 10px; font-size: 13.5px; }
+.tag { font-size: 13px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
+.tag.warn { background: var(--suspicious-bg); color: var(--suspicious); }
+.tag.bad { background: var(--high-bg); color: var(--high); }
+
+/* Nakładki połączeń */
+.overlay { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--surface); }
+.overlay.center { align-items: center; justify-content: center; gap: 12px; text-align: center; }
+.overlay-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.call-head { background: var(--lv-bg); color: var(--lv); padding: 26px 20px 20px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.call-head.compact { padding: 20px; }
+.badge { width: 68px; height: 68px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); color: var(--lv); margin-bottom: 6px; }
+.eyebrow { font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.9; }
+.num { font-size: 27px; line-height: 1.2; color: var(--ink); }
+.who { font-weight: 700; color: var(--ink); }
+.lvline { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; justify-content: center; }
+.code { font-size: 13px; opacity: 0.85; }
+.timer { font-size: 22px; color: var(--ink); }
+.call-body { padding: 18px 18px 8px; display: flex; flex-direction: column; gap: 12px; }
+.headline { font-size: 22px; line-height: 1.25; color: var(--lv); }
+.guide { font-size: 17px; }
+.demo-tag { font-size: 13px; color: var(--ink-2); border-top: 1px dashed var(--line); padding-top: 10px; }
+.reasons { display: flex; flex-direction: column; gap: 6px; }
+.reasons li { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; background: var(--surface-2); border-radius: 10px; padding: 9px 12px; font-size: 15.5px; }
+.pts { flex: none; font-family: var(--font-mono); font-weight: 500; background: var(--lv-bg, var(--surface)); color: var(--lv, var(--ink)); border-radius: 8px; padding: 1px 8px; }
+.meter { display: flex; flex-direction: column; gap: 6px; }
+.meter-track { position: relative; display: flex; height: 12px; border-radius: 999px; overflow: hidden; }
+.seg.s1 { background: var(--unknown-bg); }
+.seg.s2 { background: var(--suspicious-bg); }
+.seg.s3 { background: var(--high-bg); }
+.meter-track { box-shadow: inset 0 0 0 1px var(--line); }
+.pin { position: absolute; top: -3px; bottom: -3px; width: 5px; margin-left: -2px; border-radius: 3px; background: var(--lv); }
+.meter-scale { position: relative; height: 16px; font-size: 12px; color: var(--ink-2); font-family: var(--font-mono); }
+.meter-scale span { position: absolute; transform: translateX(-50%); }
+.meter-scale span:first-child { left: 0; transform: none; }
+.meter-scale .end { right: 0; transform: none; }
+.meter-cap { font-size: 14px; color: var(--ink-2); }
+.actions { padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px)); background: var(--surface); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+.actions-sec { display: flex; gap: 8px; flex-wrap: wrap; }
+.actions-sec .btn { flex: 1 1 140px; }
+.actions-main { display: flex; gap: 10px; }
+.actions-main .btn { flex: 1; min-height: 56px; font-size: 18px; }
+.spinner { width: 40px; height: 40px; border-radius: 50%; border: 4px solid var(--line); border-top-color: var(--brand); animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } .sw, .sw::after { transition: none; } }
+
+/* Rozmowa i asystent */
+.seg-ctl { display: grid; grid-template-columns: 1fr 1fr; background: var(--surface-2); border-radius: 12px; padding: 4px; gap: 4px; }
+.seg-ctl button { min-height: 44px; border: 0; border-radius: 9px; background: transparent; font-weight: 700; color: var(--ink-2); }
+.seg-ctl button.on { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+.assist { display: flex; flex-direction: column; gap: 10px; }
+.say { display: flex; flex-direction: column; gap: 6px; }
+.say-row { display: flex; gap: 8px; }
+.say-row .btn { flex: none; width: 52px; padding: 0; }
+.chips { display: flex; flex-direction: column; gap: 6px; }
+.chip-btn { text-align: left; min-height: 44px; padding: 8px 12px; border-radius: 12px; border: 1.5px dashed var(--line); background: transparent; font-size: 15px; }
+.chip-btn:hover { border-color: var(--brand); }
+.lines { display: flex; flex-direction: column; gap: 4px; font-size: 15px; color: var(--ink-2); }
+.alert-box { border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.alert-box.high { background: var(--high-bg); color: var(--high); }
+.alert-box.medium { background: var(--suspicious-bg); color: var(--suspicious); }
+.alert-box ul { list-style: disc; padding-left: 20px; }
+.alert-box p { color: var(--ink); font-size: 15px; }
+
+/* Po rozmowie */
+.after-head { padding: 24px 20px 12px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.tips { background: var(--suspicious-bg); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.tips ul { list-style: disc; padding-left: 20px; font-weight: 700; }
+.ask { display: flex; flex-direction: column; gap: 10px; }
+.ask-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ask-btns .btn { padding: 10px 6px; }
+
+/* Arkusze */
+.sheet-wrap { position: absolute; inset: 0; z-index: 40; display: flex; flex-direction: column; justify-content: flex-end; }
+.scrim { position: absolute; inset: 0; background: rgba(8, 14, 20, 0.5); }
+.sheet { position: relative; max-height: 88%; display: flex; flex-direction: column; background: var(--surface); border-radius: 22px 22px 0 0; border-top: 1px solid var(--line); }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 8px 4px 18px; }
+.sheet-head h2 { font-size: 19px; }
+.sheet-body { overflow-y: auto; padding: 8px 18px 22px; display: flex; flex-direction: column; gap: 12px; }
+.bank { display: flex; align-items: center; gap: 10px; background: var(--surface-2); border-radius: 14px; padding: 10px 12px; }
+.radios { display: flex; flex-direction: column; gap: 8px; }
+.radio { text-align: left; display: flex; flex-direction: column; min-height: 56px; padding: 10px 14px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--surface); }
+.radio.on { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); }
+.detail { background: var(--lv-bg); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+
+/* Nauka, testy, moderacja */
+.lesson { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 0 14px; }
+.lesson summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 56px; font-weight: 700; cursor: pointer; }
+.lesson summary::-webkit-details-marker { display: none; }
+.lesson[open] summary .ic { transform: rotate(90deg); }
+.lesson p { margin: 0 0 10px; }
+.lesson-a { background: var(--safe-bg); color: var(--ink); border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; }
+.res { flex: none; font-size: 13px; padding: 3px 10px; border-radius: 999px; }
+.res.pass { background: var(--safe-bg); color: var(--safe); }
+.res.fail { background: var(--high-bg); color: var(--high); }
+.tid { color: var(--ink-2); font-size: 14px; }
+.mod { gap: 8px; }
+.mod-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mod-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.mod-btns .btn { flex: 1 1 150px; }
+
+/* Toast */
+.toast { position: absolute; left: 16px; right: 16px; bottom: 84px; z-index: 60; background: var(--ink); color: var(--bg); padding: 12px 16px; border-radius: 12px; font-size: 15px; text-align: center; }
+
+@media (max-width: 440px) {
+  .phone { border-radius: 22px; }
+  body { font-size: 16.5px; }
+}
+
+/* ---------- Prosty widok dla seniora ---------- */
+.phone.senior { font-size: 20px; }
+.senior .screen { padding: 20px 16px; }
+.sr-title { font-size: 32px; line-height: 1.15; margin: 4px 0; }
+.sr-lede { font-size: 20px; color: var(--ink-2); }
+.btn.big { min-height: 76px; font-size: 22px; border-radius: 16px; width: 100%; text-decoration: none; text-align: center; gap: 12px; }
+.card.rules h2 { font-size: 22px; margin: 0; }
+.card.rules ol { margin: 6px 0 0; padding-left: 26px; display: flex; flex-direction: column; gap: 10px; font-size: 20px; line-height: 1.35; }
+.linkbtn { background: none; border: 0; color: var(--brand); font: inherit; font-size: 18px; text-decoration: underline; min-height: 48px; padding: 8px; cursor: pointer; }
+.senior .actions { gap: 12px; }
+.sr-head { padding-top: 34px; }
+.sr-who { font-size: 24px; font-weight: 700; margin: 0; }
+.senior .num { font-size: 26px; }
+.sr-say { font-size: 34px; line-height: 1.15; color: var(--lv); margin: 6px 0 10px; }
+.sr-say.plain { color: var(--ink); }
+.sr-text { font-size: 24px; line-height: 1.4; margin: 0; }
+.sr-timer { font-size: 34px; margin: 6px 0 0; }
+.senior .card h2 { font-size: 22px; margin: 0; }
+.senior .btn.big { justify-content: center; }
+
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+/* src/core/phone.js */
+// Normalizacja i formatowanie numerów telefonów (domyślnie Polska, +48).
+
+function normalize(input) {
+  if (input === null || input === undefined) return '';
+  let s = String(input).trim().replace(/[\s().\-]/g, '');
+  if (s === '') return '';
+  if (s.startsWith('00')) s = '+' + s.slice(2);
+  if (s.startsWith('+')) {
+    const digits = s.slice(1).replace(/\D/g, '');
+    return digits ? '+' + digits : '';
+  }
+  const d = s.replace(/\D/g, '');
+  if (!d) return '';
+  if (d.length === 9) return '+48' + d;
+  if (d.length === 11 && d.startsWith('48')) return '+' + d;
+  return '+' + d;
+}
+
+function isValidNumber(n) {
+  return /^\+\d{7,15}$/.test(n || '');
+}
+
+function formatNumber(n) {
+  if (!n) return 'Numer ukryty';
+  let m = /^\+48(22)(\d{3})(\d{2})(\d{2})$/.exec(n);
+  if (m) return `+48 ${m[1]} ${m[2]} ${m[3]} ${m[4]}`;
+  m = /^\+48(\d{3})(\d{3})(\d{3})$/.exec(n);
+  if (m) return `+48 ${m[1]} ${m[2]} ${m[3]}`;
+  return n.replace(/^(\+\d{1,3})(\d+)$/, (_, cc, rest) => cc + ' ' + rest.replace(/(\d{3})(?=\d)/g, '$1 '));
+}
+
+/* src/core/hash.js */
+// Synchroniczny SHA-256 (działa tak samo w przeglądarce i w Node.js).
+// Numery w bazie są przechowywane wyłącznie jako skróty z solą.
+
+const K = [
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+];
+
+function toBytes(str) {
+  return Array.from(new TextEncoder().encode(str));
+}
+
+function sha256(str) {
+  const bytes = toBytes(str);
+  const bitLen = bytes.length * 8;
+  bytes.push(0x80);
+  while (bytes.length % 64 !== 56) bytes.push(0);
+  const hi = Math.floor(bitLen / 0x100000000);
+  const lo = bitLen >>> 0;
+  for (let i = 3; i >= 0; i--) bytes.push((hi >>> (i * 8)) & 0xff);
+  for (let i = 3; i >= 0; i--) bytes.push((lo >>> (i * 8)) & 0xff);
+
+  const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+  const w = new Array(64);
+  const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+
+  for (let off = 0; off < bytes.length; off += 64) {
+    for (let i = 0; i < 16; i++) {
+      const j = off + i * 4;
+      w[i] = ((bytes[j] << 24) | (bytes[j + 1] << 16) | (bytes[j + 2] << 8) | bytes[j + 3]) >>> 0;
+    }
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+    H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+  }
+  return H.map((x) => x.toString(16).padStart(8, '0')).join('');
+}
+
+// Sól stała dla PoC. W wersji produkcyjnej: sekret po stronie serwera i dłuższa pochodna (np. HMAC/Argon2).
+const SALT = 'antyoszustwo-poc-v1';
+
+function hashNumber(normalized) {
+  return sha256(SALT + ':' + normalized);
+}
+
+/* src/core/numberDb.js */
+// Baza numerów: stan „serwera” (zdalna), lokalna kopia po synchronizacji oraz operacje moderacji.
+// Klucze indeksów to skróty SHA-256 numerów. Pole `display` (jawny numer) istnieje wyłącznie
+// w kolejce moderacji i nigdy nie jest czytane przez silnik oceny ryzyka (w produkcji: osobny,
+// chroniony magazyn z rejestrem dostępu).
+
+function emptyState() {
+  return { version: 1, numbers: {}, whitelist: {}, cert: {}, banks: {} };
+}
+
+function ensureRecord(state, hash, display) {
+  if (!state.numbers[hash]) {
+    state.numbers[hash] = { status: 'none', tags: [], display: display || '', reports: [] };
+  } else if (display && !state.numbers[hash].display) {
+    state.numbers[hash].display = display;
+  }
+  return state.numbers[hash];
+}
+
+// Liczba niezależnych zgłaszających, którzy uznali numer za oszustwo (zgłoszenia odrzucone nie liczą się).
+function countCredibleFraud(rec) {
+  if (!rec) return 0;
+  const reporters = new Set();
+  for (const r of rec.reports) {
+    if (r.verdict === 'fraud' && r.state !== 'REJECTED') reporters.add(r.reporterId);
+  }
+  return reporters.size;
+}
+
+function countPending(rec) {
+  return rec ? rec.reports.filter((r) => r.state === 'PENDING').length : 0;
+}
+
+function addReport(state, hash, display, { reporterId, verdict, note = '' }, now = Date.now()) {
+  const rec = ensureRecord(state, hash, display);
+  const active = rec.reports.find((r) => r.reporterId === reporterId && r.state !== 'REJECTED');
+  if (active) {
+    // Jeden zgłaszający = jeden głos. Oczekujące zgłoszenie można zmienić, zatwierdzonego nie.
+    if (active.state === 'PENDING') {
+      active.verdict = verdict;
+      active.note = note;
+      active.ts = now;
+      state.version += 1;
+    }
+    return active;
+  }
+  const report = {
+    id: `${hash.slice(0, 6)}-${rec.reports.length + 1}`,
+    reporterId,
+    verdict,
+    note,
+    state: 'PENDING',
+    ts: now,
+  };
+  rec.reports.push(report);
+  state.version += 1;
+  return report;
+}
+
+function confirmFraud(state, hash) {
+  const rec = state.numbers[hash];
+  if (!rec) return;
+  rec.status = 'verified_fraud';
+  for (const r of rec.reports) {
+    if (r.state === 'PENDING' && r.verdict === 'fraud') r.state = 'VERIFIED_FRAUD';
+  }
+  state.version += 1;
+}
+
+function confirmSafe(state, hash) {
+  const rec = state.numbers[hash];
+  if (!rec) return;
+  rec.status = 'none';
+  for (const r of rec.reports) {
+    if (r.state !== 'PENDING') continue;
+    r.state = r.verdict === 'safe' ? 'VERIFIED_SAFE' : r.verdict === 'fraud' ? 'REJECTED' : r.state;
+  }
+  state.version += 1;
+}
+
+function rejectPending(state, hash) {
+  const rec = state.numbers[hash];
+  if (!rec) return;
+  for (const r of rec.reports) if (r.state === 'PENDING') r.state = 'REJECTED';
+  state.version += 1;
+}
+
+function resetNeutral(state, hash) {
+  const rec = state.numbers[hash];
+  if (!rec) return;
+  rec.status = 'none';
+  for (const r of rec.reports) if (r.state !== 'REJECTED') r.state = 'REJECTED';
+  state.version += 1;
+}
+
+function addWhitelist(state, hash, display, { name, category = 'inne', bankId = null }) {
+  state.whitelist[hash] = { name, category, bankId, display };
+  state.version += 1;
+}
+
+function removeWhitelist(state, hash) {
+  delete state.whitelist[hash];
+  state.version += 1;
+}
+
+// Numery wymagające uwagi moderatora: oczekujące zgłoszenia lub konflikt z białą listą.
+function moderationQueue(state) {
+  const items = [];
+  for (const [hash, rec] of Object.entries(state.numbers)) {
+    const pending = countPending(rec);
+    const wl = state.whitelist[hash] || null;
+    const credible = countCredibleFraud(rec);
+    const conflict = !!wl && credible > 0;
+    if (pending > 0 || conflict) {
+      items.push({ hash, rec, whitelist: wl, pending, credible, conflict });
+    }
+  }
+  items.sort((a, b) => Number(b.conflict) - Number(a.conflict) || b.credible - a.credible);
+  return items;
+}
+
+// „Serwer” w PoC: stan w pamięci, API zbliżone do przyszłego backendu.
+class RemoteServer {
+  constructor(state) {
+    this.state = state || emptyState();
+  }
+  snapshot() {
+    return JSON.parse(JSON.stringify(this.state));
+  }
+  report(hash, display, data) {
+    return addReport(this.state, hash, display, data);
+  }
+}
+
+// Lokalna kopia bazy: ocena połączenia korzysta wyłącznie z niej (działa bez sieci).
+class LocalDb {
+  constructor(state) {
+    this.state = state || emptyState();
+    this.syncedVersion = this.state.version;
+    this.syncedAt = null;
+  }
+  syncFrom(server, now = Date.now()) {
+    this.state = server.snapshot();
+    this.syncedVersion = this.state.version;
+    this.syncedAt = now;
+  }
+}
+
+/* src/core/patternAnalyzer.js */
+// Analiza wzorców numeracji (heurystyki PoC, bez zweryfikowanej skuteczności).
+
+function hasRun(s, len) {
+  let up = 1;
+  let down = 1;
+  for (let i = 1; i < s.length; i++) {
+    const d = s.charCodeAt(i) - s.charCodeAt(i - 1);
+    up = d === 1 ? up + 1 : 1;
+    down = d === -1 ? down + 1 : 1;
+    if (up >= len || down >= len) return true;
+  }
+  return false;
+}
+
+function analyzePattern(normalized) {
+  const hits = [];
+  if (!normalized) {
+    hits.push({ id: 'hidden', label: 'Numer ukryty (brak identyfikacji rozmówcy)' });
+    return { hits, suspicious: true };
+  }
+  const digits = normalized.slice(1);
+  const isPl = normalized.startsWith('+48');
+  const national = isPl ? digits.slice(2) : digits;
+
+  if (/(\d)\1{5,}/.test(national)) hits.push({ id: 'repeat', label: 'Powtarzające się cyfry w numerze' });
+  if (hasRun(national, 6)) hits.push({ id: 'sequence', label: 'Ciąg kolejnych cyfr w numerze' });
+
+  if (isPl) {
+    if (/^70\d/.test(national)) hits.push({ id: 'premium', label: 'Numer o podwyższonej opłacie (70x)' });
+    if (national.length !== 9) hits.push({ id: 'length', label: 'Nietypowa długość numeru krajowego' });
+  } else {
+    hits.push({ id: 'foreign', label: 'Numer zagraniczny' });
+  }
+  return { hits, suspicious: hits.length > 0 };
+}
+
+/* src/core/riskEngine.js */
+// Silnik oceny ryzyka: punktowy model PoC + biała lista + komunikaty dla użytkownika.
+// Model punktowy z notatek projektu:
+//   numer potwierdzony jako oszustwo +60, co najmniej 5 wiarygodnych zgłoszeń +25,
+//   podejrzany wzorzec numeracji +15, brak danych 0.
+// Rozstrzygnięcie sprzeczności z notatek (SAFE 0–19 vs „brak danych = UNKNOWN”):
+// SAFE przyznaje wyłącznie biała lista; bez niej wynik 0–39 oznacza UNKNOWN.
+
+
+
+
+
+
+const LEVELS = ['SAFE', 'UNKNOWN', 'SUSPICIOUS', 'HIGH_RISK'];
+const LEVEL_LABEL = {
+  SAFE: 'Bezpieczny',
+  UNKNOWN: 'Nieznany',
+  SUSPICIOUS: 'Podejrzany',
+  HIGH_RISK: 'Wysokie ryzyko',
+};
+const POINTS = { confirmedFraud: 60, crediblyReported: 25, suspiciousPattern: 15 };
+const CREDIBLE_REPORTS_MIN = 5;
+const THRESHOLDS = { suspicious: 40, highRisk: 70 };
+// Poziom przy konflikcie „biała lista + zgłoszenia oszustwa” (do ustalenia z zespołem: UNKNOWN lub SUSPICIOUS).
+const CONFLICT_LEVEL = 'UNKNOWN';
+
+function rank(level) {
+  return LEVELS.indexOf(level);
+}
+
+function maxLevel(a, b) {
+  return rank(a) >= rank(b) ? a : b;
+}
+
+function levelFromScore(score) {
+  if (score >= THRESHOLDS.highRisk) return 'HIGH_RISK';
+  if (score >= THRESHOLDS.suspicious) return 'SUSPICIOUS';
+  return 'UNKNOWN';
+}
+
+function plural(n, one, few, many) {
+  if (n === 1) return one;
+  const m10 = n % 10;
+  const m100 = n % 100;
+  return m10 >= 2 && m10 <= 4 && !(m100 >= 12 && m100 <= 14) ? few : many;
+}
+
+function evaluate(rawNumber, ctx) {
+  const number = normalize(rawNumber);
+  const hash = number ? hashNumber(number) : null;
+  const db = ctx.db;
+  const rec = hash ? db.numbers[hash] || null : null;
+  const wl = hash ? db.whitelist[hash] || null : null;
+  const cert = hash ? db.cert[hash] || null : null;
+  const personalName = hash && ctx.personal ? ctx.personal[hash] || null : null;
+  const pattern = analyzePattern(number);
+
+  const verified = !!rec && rec.status === 'verified_fraud';
+  const credible = countCredibleFraud(rec);
+  const pending = countPending(rec);
+  const reasons = [];
+  let score = 0;
+
+  if (verified || cert) {
+    const sources = [];
+    if (verified) sources.push('potwierdzenie moderatora');
+    if (cert) sources.push('baza CERT (dane demonstracyjne)');
+    score += POINTS.confirmedFraud;
+    reasons.push({
+      code: 'confirmed_fraud',
+      points: POINTS.confirmedFraud,
+      text: `Numer potwierdzony jako oszustwo (${sources.join(', ')})`,
+    });
+  }
+  if (credible >= CREDIBLE_REPORTS_MIN) {
+    score += POINTS.crediblyReported;
+    reasons.push({
+      code: 'reports',
+      points: POINTS.crediblyReported,
+      text: `Numer zgłoszony ${credible} ${plural(credible, 'raz', 'razy', 'razy')} przez niezależnych użytkowników`,
+    });
+  } else if (credible > 0) {
+    reasons.push({
+      code: 'reports_few',
+      points: 0,
+      text: `${credible} ${plural(credible, 'zgłoszenie czeka', 'zgłoszenia czekają', 'zgłoszeń czeka')} na weryfikację (próg punktacji: ${CREDIBLE_REPORTS_MIN})`,
+    });
+  }
+  if (pattern.suspicious) {
+    score += POINTS.suspiciousPattern;
+    reasons.push({
+      code: 'pattern',
+      points: POINTS.suspiciousPattern,
+      text: pattern.hits.map((h) => h.label).join('; '),
+    });
+  }
+  const bankAlert = !!rec && rec.tags.includes('bank');
+  if (bankAlert) {
+    reasons.push({ code: 'bank', points: 0, text: 'Zgłoszenia wskazują na podszywanie się pod pracownika banku' });
+  }
+  score = Math.min(100, score);
+
+  let level = levelFromScore(score);
+  let whitelisted = null;
+  let whitelistName = null;
+  let conflict = false;
+  const fraudSignals = verified || !!cert || credible > 0;
+
+  if (wl) {
+    whitelisted = 'global';
+    whitelistName = wl.name;
+    if (!fraudSignals) {
+      level = 'SAFE';
+      score = 0;
+      reasons.length = 0;
+      reasons.push({ code: 'whitelist', points: 0, text: `Numer na białej liście: ${wl.name}` });
+    } else {
+      conflict = true;
+      level = maxLevel(CONFLICT_LEVEL, level);
+      reasons.unshift({
+        code: 'conflict',
+        points: 0,
+        text: `Numer jest na białej liście (${wl.name}), ale ma zgłoszenia oszustwa. Sprawa trafiła do moderatora, możliwy spoofing numeru`,
+      });
+    }
+  } else if (personalName) {
+    whitelisted = 'personal';
+    whitelistName = personalName;
+    if (!(verified || cert)) {
+      level = 'SAFE';
+      score = 0;
+      reasons.length = 0;
+      reasons.push({ code: 'personal', points: 0, text: `Twój zapisany numer: ${personalName}` });
+    } else {
+      conflict = true;
+      reasons.unshift({
+        code: 'conflict_personal',
+        points: 0,
+        text: `To Twój zapisany numer (${personalName}), ale widnieje w bazach zagrożeń. Możliwy spoofing numeru`,
+      });
+    }
+  }
+
+  const result = {
+    number,
+    display: formatNumber(number),
+    hash,
+    level,
+    score,
+    whitelisted,
+    whitelistName,
+    conflict,
+    moderatorReview: conflict && whitelisted === 'global',
+    bankAlert,
+    pending,
+    credible,
+    reasons,
+  };
+  result.headline = headlineFor(result);
+  result.guidance = guidanceFor(result);
+  return result;
+}
+
+function summaryFromReasons(r) {
+  const parts = [];
+  for (const x of r.reasons) {
+    if (x.code === 'reports') parts.push(`Numer zgłoszony ${r.credible} ${plural(r.credible, 'raz', 'razy', 'razy')}`);
+    else if (x.code === 'bank') parts.push('Możliwe podszywanie się pod pracownika banku');
+    else if (x.code === 'confirmed_fraud') parts.push(x.text.includes('CERT') ? 'Widoczny w bazie CERT' : 'Potwierdzony jako oszustwo');
+    else if (x.code === 'pattern') parts.push(x.text);
+  }
+  return parts.join('. ');
+}
+
+function headlineFor(r) {
+  if (r.level === 'SAFE') {
+    return r.whitelisted === 'global' ? `Numer zweryfikowany: ${r.whitelistName}` : `Twój kontakt: ${r.whitelistName}`;
+  }
+  if (r.conflict) return 'Numer z białej listy, ale ze zgłoszeniami';
+  if (r.level === 'UNKNOWN') return 'Numer nieznany';
+  if (r.level === 'SUSPICIOUS') return 'Podejrzane połączenie';
+  return 'Wysokie ryzyko oszustwa';
+}
+
+function guidanceFor(r) {
+  if (r.level === 'SAFE') {
+    return r.whitelisted === 'global'
+      ? 'Weryfikacja dotyczy numeru, nie rozmówcy. Bank nigdy nie prosi o kody BLIK ani o przelewy na „bezpieczne konto”.'
+      : 'Numer jest na Twojej osobistej białej liście.';
+  }
+  if (r.conflict) return 'Nie ufaj bezwarunkowo. Nie podawaj danych osobowych, kodów BLIK ani haseł.';
+  if (r.level === 'UNKNOWN') return 'Uważaj: nie podawaj danych osobowych, kodów BLIK ani haseł.';
+  const summary = summaryFromReasons(r);
+  const advice = 'Nie podawaj danych ani kodów i nie wykonuj przelewów. Rozłącz się i zadzwoń na numer z oficjalnej strony instytucji.';
+  return summary ? `${summary}. ${advice}` : advice;
+}
+
+// Decyzja polityki: czy pokazać ostrzeżenie z akcjami i czy zablokować połączenie automatycznie.
+function decide(result, settings) {
+  const warn = rank(result.level) >= rank(settings.warnFrom);
+  const block = !!settings.autoBlock && rank(result.level) >= rank(settings.blockFrom);
+  return { warn, block };
+}
+
+/* src/core/reportService.js */
+// Zgłaszanie numerów: wysyłka online lub kolejka offline z ponawianiem po odzyskaniu sieci.
+
+
+
+
+const REPORT_VERDICTS = ['fraud', 'safe', 'unknown'];
+
+class ReportService {
+  constructor({ server, reporterId, isOnline, queue = [] }) {
+    this.server = server;
+    this.reporterId = reporterId;
+    this.isOnline = isOnline;
+    this.queue = queue;
+  }
+
+  submit(rawNumber, verdict, note = '') {
+    const number = normalize(rawNumber);
+    if (!number) return { status: 'rejected', reason: 'Nie można zgłosić numeru ukrytego.' };
+    if (!REPORT_VERDICTS.includes(verdict)) return { status: 'rejected', reason: 'Nieznany rodzaj zgłoszenia.' };
+    const item = { number, verdict, note, ts: Date.now() };
+    if (this.isOnline()) {
+      this._send(item);
+      return { status: 'sent' };
+    }
+    this.queue.push(item);
+    return { status: 'queued', pending: this.queue.length };
+  }
+
+  flush() {
+    if (!this.isOnline()) return 0;
+    let sent = 0;
+    while (this.queue.length) {
+      this._send(this.queue.shift());
+      sent += 1;
+    }
+    return sent;
+  }
+
+  _send(item) {
+    this.server.report(hashNumber(item.number), item.number, {
+      reporterId: this.reporterId,
+      verdict: item.verdict,
+      note: item.note,
+    });
+  }
+}
+
+/* src/core/callGuard.js */
+// Asystent rozmowy (symulacja tekstowa, oparta na regułach).
+// Prototyp NIE nagrywa ani nie analizuje dźwięku: ocenia wyłącznie tekst wpisany przez użytkownika.
+
+const RULES = [
+  { id: 'pesel', severity: 'high', label: 'Prośba o numer PESEL', re: /\bpesel/ },
+  { id: 'blik', severity: 'high', label: 'Prośba o kod BLIK', re: /\bblik/ },
+  { id: 'code', severity: 'high', label: 'Prośba o kod z SMS lub aplikacji banku', re: /kod (z )?(sms|weryfikacyjn|autoryzacyjn)|kod do (logowania|potwierdzenia)/ },
+  { id: 'login', severity: 'high', label: 'Prośba o dane logowania lub hasło', re: /\bhasl|dane do logowania|\blogin\b|\bpin\b|numer karty|cvv|cvc/ },
+  { id: 'safe_account', severity: 'high', label: 'Namawianie do przelewu na „bezpieczne konto”', re: /bezpieczne konto|konto techniczne|konto zastepcze|konto chronione/ },
+  { id: 'remote', severity: 'high', label: 'Prośba o instalację aplikacji lub zdalny dostęp', re: /anydesk|teamviewer|rustdesk|zdaln\w+ (dostep|pulpit|pomoc)|zainstaluj\w* (aplikacj|program)/ },
+  { id: 'transfer', severity: 'medium', label: 'Nacisk na wykonanie przelewu lub wpłaty', re: /(wykonaj|zrob|zrobic|prosze o|musi pan|musi pani|trzeba)\w* (natychmiastow\w+ )?(przelew|wplat)|przelew\w* (srodki|pieniadze)|prze(lew|lac|lej|slij|slac)\w* (srodki|pieniadze)/ },
+  { id: 'balance', severity: 'medium', label: 'Pytanie o saldo lub numer konta', re: /\bsaldo|stan konta|numer konta|potwierdz\w* (saldo|stan)/ },
+  { id: 'urgency', severity: 'medium', label: 'Presja czasu lub prośba o dyskrecję', re: /natychmiast|pilne|nie rozlaczaj|nikomu nie mow|w tajemnicy|ma pan \w+ minut|ma pani \w+ minut/ },
+  { id: 'parcel', severity: 'medium', label: 'Prośba o dopłatę do przesyłki', re: /doplat\w+ (do )?(paczk|przesylk)|(paczk|przesylk)\w* .*doplat/ },
+];
+
+function foldText(s) {
+  return String(s)
+    .toLowerCase()
+    .replace(/ł/g, 'l')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+function analyzeUtterance(text) {
+  const folded = foldText(text);
+  return RULES.filter((r) => r.re.test(folded)).map((r) => ({ id: r.id, severity: r.severity, label: r.label }));
+}
+
+// Analiza całej rozmowy. Jeśli numer jest zweryfikowany (SAFE), a rozmówca prosi o dane,
+// zgłaszamy rozbieżność (możliwy spoofing numeru).
+function analyzeTranscript(lines, { callerLevel = 'UNKNOWN' } = {}) {
+  const byId = new Map();
+  for (const line of lines) {
+    for (const hit of analyzeUtterance(line)) if (!byId.has(hit.id)) byId.set(hit.id, hit);
+  }
+  const hits = [...byId.values()];
+  const hasHigh = hits.some((h) => h.severity === 'high');
+  if (callerLevel === 'SAFE' && hasHigh) {
+    hits.unshift({
+      id: 'mismatch',
+      severity: 'high',
+      label: 'Rozbieżność: numer jest zweryfikowany, a rozmówca prosi o dane. Możliwy spoofing numeru',
+    });
+  }
+  const risk = hits.some((h) => h.severity === 'high') ? 'high' : hits.length ? 'medium' : 'none';
+  return { hits, risk };
+}
+
+const EXAMPLE_UTTERANCES = [
+  'Proszę podać kod BLIK, który przyjdzie w aplikacji',
+  'Musi pan podać PESEL, żeby potwierdzić tożsamość',
+  'Proszę zainstalować AnyDesk, pomogę zabezpieczyć konto',
+  'Proszę przelać środki na bezpieczne konto, to pilne',
+];
+
+/* src/core/consult.js */
+// Kontakt z osobami zaufanymi (funkcja „Skonsultuj połączenie”) i wysyłka symulowana.
+
+
+
+function buildConsultMessage(result, { auto = false } = {}) {
+  const base = 'Otrzymałem podejrzane połączenie. Czy możesz pomóc mi zweryfikować sytuację?';
+  const number = result.number ? `Numer: ${result.display}.` : 'Numer był ukryty.';
+  const rating = `Ocena aplikacji: ${LEVEL_LABEL[result.level]} (${result.level}).`;
+  const tail = auto ? 'Wiadomość wysłana automatycznie przez aplikację.' : '';
+  return [base, number, rating, tail].filter(Boolean).join(' ');
+}
+
+// Wysyłka jest symulowana: prototyp nie wysyła SMS-ów ani komunikatów, tylko zapisuje je w „skrzynce nadawczej”.
+function simulateSend(outbox, contact, text, { auto = false, now = Date.now() } = {}) {
+  const entry = { id: `m${outbox.length + 1}-${now}`, to: contact.name, phone: contact.phone, text, auto, ts: now };
+  outbox.push(entry);
+  return entry;
+}
+
+// Powiadom automatycznie osoby zaufane z włączonym trybem „senior” przy poziomie od SUSPICIOUS.
+function autoNotify(result, contacts, outbox, minLevel = 'SUSPICIOUS', rankFn) {
+  if (rankFn(result.level) < rankFn(minLevel)) return [];
+  const sent = [];
+  for (const c of contacts) {
+    if (c.auto) sent.push(simulateSend(outbox, c, buildConsultMessage(result, { auto: true }), { auto: true }));
+  }
+  return sent;
+}
+
+/* src/core/seed.js */
+// Dane demonstracyjne. Wszystkie numery, banki i wpisy „CERT” są fikcyjne i służą tylko do pokazu.
+
+
+
+
+
+const DEMO = {
+  bankHotline: '+48220001000',
+  officeLine: '+48220002000',
+  fakeBankAgent: '+48600000111',
+  unknown: '+48511222333',
+  repeatPattern: '+48777777777',
+  fewReports: '+48533100200',
+  conflict: '+48220002000',
+  mother: '+48500600700',
+  premium: '+48703111222',
+  certOnly: '+48690000222',
+  foreign: '+442079460123',
+  hidden: '',
+};
+
+const BANKS = {
+  przykladowy: { name: 'Bank Przykładowy', hotline: '+48 22 000 10 00', www: 'przyklad-bank.example' },
+  demonstracyjny: { name: 'Bank Demonstracyjny', hotline: '+48 22 000 11 00', www: 'demo-bank.example' },
+  testowy: { name: 'Spółdzielczy Bank Testowy', hotline: '+48 22 000 12 00', www: 'test-bank.example' },
+};
+
+const SCENARIOS = [
+  { id: 'bank', title: 'Infolinia banku (biała lista)', number: DEMO.bankHotline, expect: { level: 'SAFE', score: 0 } },
+  { id: 'agent', title: 'Rzekomy konsultant banku', number: DEMO.fakeBankAgent, expect: { level: 'HIGH_RISK', score: 85 } },
+  { id: 'unknown', title: 'Nieznany numer', number: DEMO.unknown, expect: { level: 'UNKNOWN', score: 0 } },
+  { id: 'pattern', title: 'Numer z powtarzającymi się cyframi', number: DEMO.repeatPattern, expect: { level: 'UNKNOWN', score: 15 } },
+  { id: 'few', title: 'Numer z pierwszymi zgłoszeniami', number: DEMO.fewReports, expect: { level: 'UNKNOWN', score: 0 } },
+  { id: 'premium', title: 'Numer 70x z wieloma zgłoszeniami', number: DEMO.premium, expect: { level: 'SUSPICIOUS', score: 40 } },
+  { id: 'cert', title: 'Numer z bazy CERT bez zgłoszeń', number: DEMO.certOnly, expect: { level: 'SUSPICIOUS', score: 60 } },
+  { id: 'conflict', title: 'Biała lista, ale są zgłoszenia', number: DEMO.conflict, expect: { level: 'UNKNOWN', score: 0, conflict: true } },
+  { id: 'mother', title: 'Mama (osobista biała lista)', number: DEMO.mother, expect: { level: 'SAFE', score: 0 } },
+  { id: 'foreign', title: 'Numer zagraniczny', number: DEMO.foreign, expect: { level: 'UNKNOWN', score: 15 } },
+  { id: 'hidden', title: 'Numer ukryty', number: DEMO.hidden, expect: { level: 'UNKNOWN', score: 15 } },
+];
+
+const DAY = 24 * 60 * 60 * 1000;
+
+function addReports(state, number, count, { verdict = 'fraud', reportState = 'PENDING', prefix = 'u', startAt = 1, tags } = {}) {
+  const n = normalize(number);
+  const rec = ensureRecord(state, hashNumber(n), formatNumber(n));
+  for (let i = 0; i < count; i++) {
+    rec.reports.push({
+      id: `${hashNumber(n).slice(0, 6)}-${rec.reports.length + 1}`,
+      reporterId: `${prefix}${startAt + i}`,
+      verdict,
+      note: '',
+      state: reportState,
+      ts: Date.now() - (i + 1) * DAY,
+    });
+  }
+  if (tags) rec.tags = tags;
+  return rec;
+}
+
+function buildRemoteState() {
+  const s = emptyState();
+  for (const [id, b] of Object.entries(BANKS)) s.banks[id] = { ...b };
+
+  const bank = normalize(DEMO.bankHotline);
+  addWhitelist(s, hashNumber(bank), formatNumber(bank), { name: 'Bank Przykładowy, infolinia', category: 'bank', bankId: 'przykladowy' });
+  const office = normalize(DEMO.officeLine);
+  addWhitelist(s, hashNumber(office), formatNumber(office), { name: 'Urząd Demonstracyjny', category: 'urząd' });
+
+  // Rzekomy konsultant banku: 24 zgłoszenia zatwierdzone, status potwierdzony, wpis w „CERT”.
+  const agent = addReports(s, DEMO.fakeBankAgent, 24, { reportState: 'VERIFIED_FRAUD', prefix: 'v', tags: ['bank'] });
+  agent.status = 'verified_fraud';
+  s.cert[hashNumber(normalize(DEMO.fakeBankAgent))] = { source: 'CERT (demo)' };
+  s.cert[hashNumber(normalize(DEMO.certOnly))] = { source: 'CERT (demo)' };
+
+  addReports(s, DEMO.fewReports, 3, { prefix: 'w' });
+  addReports(s, DEMO.conflict, 2, { prefix: 'x' });
+  addReports(s, DEMO.premium, 6, { prefix: 'y' });
+
+  s.version = 1;
+  return s;
+}
+
+function buildPersonalList() {
+  return [{ number: normalize(DEMO.mother), name: 'Mama' }];
+}
+
+function personalMap(list) {
+  const map = {};
+  for (const p of list) map[hashNumber(p.number)] = p.name;
+  return map;
+}
+
+function buildTrustedContacts() {
+  return [{ id: 'c1', name: 'Anna (córka)', phone: '+48501000002', auto: false }];
+}
+
+/* src/core/uat.js */
+// Testy akceptacyjne (UAT) w postaci wykonywalnej. Używane przez `npm test` oraz ekran „Testy” w aplikacji.
+// Każdy test działa na świeżych danych demonstracyjnych, niezależnie od stanu aplikacji.
+
+
+
+
+
+
+
+
+
+
+function fresh() {
+  const remote = new RemoteServer(buildRemoteState());
+  const local = new LocalDb();
+  local.syncFrom(remote);
+  const personal = personalMap(buildPersonalList());
+  const ev = (number, p = personal) => evaluate(number, { db: local.state, personal: p });
+  return { remote, local, personal, ev };
+}
+
+const ok = (cond, detail) => ({ ok: !!cond, detail });
+const codes = (r) => r.reasons.map((x) => x.code);
+
+const UAT = [
+  {
+    id: 'T01',
+    name: 'Numer z białej listy',
+    goal: 'Numer potwierdzony pokazuje komunikat „zweryfikowany”, bez obietnicy autentyczności rozmówcy.',
+    steps: ['Zadzwoń z numeru infolinii banku z białej listy.'],
+    expected: 'Poziom SAFE, nagłówek „Numer zweryfikowany”, wskazówka o weryfikacji numeru, a nie rozmówcy.',
+    run() {
+      const r = fresh().ev(DEMO.bankHotline);
+      return ok(r.level === 'SAFE' && r.headline.startsWith('Numer zweryfikowany') && r.guidance.includes('nie rozmówcy'), `${r.level}: ${r.headline}`);
+    },
+  },
+  {
+    id: 'T02',
+    name: 'Brak danych to UNKNOWN',
+    goal: 'Numer nieznany nigdy nie jest oznaczany jako bezpieczny.',
+    steps: ['Zadzwoń z numeru, którego nie ma w żadnej bazie.'],
+    expected: 'Poziom UNKNOWN, 0 punktów, pouczenie „nie podawaj danych osobowych, kodów BLIK ani haseł”.',
+    run() {
+      const r = fresh().ev(DEMO.unknown);
+      return ok(r.level === 'UNKNOWN' && r.score === 0 && r.guidance.includes('nie podawaj danych osobowych, kodów BLIK ani haseł'), `${r.level}, ${r.score} pkt`);
+    },
+  },
+  {
+    id: 'T03',
+    name: 'Numer wysokiego ryzyka z uzasadnieniem',
+    goal: 'Ostrzeżenie wyjaśnia, dlaczego połączenie uznano za ryzykowne.',
+    steps: ['Zadzwoń z numeru potwierdzonego jako oszustwo (24 zgłoszenia, wpis w CERT).'],
+    expected: 'HIGH_RISK, 85 pkt (60 + 25), w uzasadnieniu liczba zgłoszeń, baza CERT i podszywanie się pod bank.',
+    run() {
+      const r = fresh().ev(DEMO.fakeBankAgent);
+      const c = codes(r);
+      return ok(
+        r.level === 'HIGH_RISK' && r.score === 85 && c.includes('confirmed_fraud') && c.includes('reports') && c.includes('bank') &&
+          r.guidance.includes('Numer zgłoszony 24 razy') && r.guidance.includes('CERT'),
+        `${r.level}, ${r.score} pkt`,
+      );
+    },
+  },
+  {
+    id: 'T04',
+    name: 'Podejrzany wzorzec numeracji',
+    goal: 'Wzorzec numeracji dodaje 15 punktów, ale sam nie wystarcza do ostrzeżenia.',
+    steps: ['Zadzwoń z numeru 777 777 777.'],
+    expected: 'UNKNOWN, 15 pkt, powód „Powtarzające się cyfry”.',
+    run() {
+      const r = fresh().ev(DEMO.repeatPattern);
+      return ok(r.level === 'UNKNOWN' && r.score === 15 && codes(r).includes('pattern'), `${r.level}, ${r.score} pkt`);
+    },
+  },
+  {
+    id: 'T05',
+    name: 'Próg 5 niezależnych zgłoszeń',
+    goal: 'Dopiero 5 zgłoszeń od różnych użytkowników dodaje 25 punktów.',
+    steps: ['Dodaj 4 zgłoszenia od różnych użytkowników: 0 pkt.', 'Dodaj 5. zgłoszenie: 25 pkt.', 'Sprawdź numer 70x z 6 zgłoszeniami: SUSPICIOUS.'],
+    expected: '4 zgłoszenia: 0 pkt; 5 zgłoszeń: 25 pkt; numer 70x z wzorcem i 6 zgłoszeniami: 40 pkt, SUSPICIOUS.',
+    run() {
+      const f = fresh();
+      const n = '+48511999000';
+      const h = hashNumber(n);
+      for (let i = 1; i <= 4; i++) addReport(f.remote.state, h, n, { reporterId: `t${i}`, verdict: 'fraud' });
+      f.local.syncFrom(f.remote);
+      const four = f.ev(n).score;
+      addReport(f.remote.state, h, n, { reporterId: 't5', verdict: 'fraud' });
+      f.local.syncFrom(f.remote);
+      const five = f.ev(n).score;
+      const p = f.ev(DEMO.premium);
+      return ok(four === 0 && five === 25 && p.score === 40 && p.level === 'SUSPICIOUS', `4: ${four} pkt, 5: ${five} pkt, 70x: ${p.score} pkt (${p.level})`);
+    },
+  },
+  {
+    id: 'T06',
+    name: 'Zgłoszenia jednego użytkownika liczą się raz',
+    goal: 'Zapobieganie fałszywym zgłoszeniom: jeden użytkownik nie podniesie oceny numeru.',
+    steps: ['Ten sam użytkownik zgłasza numer 6 razy.'],
+    expected: 'Liczy się jedno zgłoszenie, 0 pkt.',
+    run() {
+      const f = fresh();
+      const n = '+48511888000';
+      const h = hashNumber(n);
+      for (let i = 0; i < 6; i++) addReport(f.remote.state, h, n, { reporterId: 'jeden', verdict: 'fraud' });
+      f.local.syncFrom(f.remote);
+      const r = f.ev(n);
+      return ok(f.remote.state.numbers[h].reports.length === 1 && r.credible === 1 && r.score === 0, `zgłoszeń w bazie: ${f.remote.state.numbers[h].reports.length}, ${r.score} pkt`);
+    },
+  },
+  {
+    id: 'T07',
+    name: 'Konflikt: biała lista i zgłoszenia',
+    goal: 'Numer z białej listy ze zgłoszeniami oszustwa nie jest SAFE, a sprawa trafia do moderatora.',
+    steps: ['Zadzwoń z numeru z białej listy, który ma 2 zgłoszenia oszustwa.', 'Moderator odrzuca zgłoszenia.'],
+    expected: 'Przed decyzją: poziom inny niż SAFE, flaga moderatora. Po odrzuceniu zgłoszeń: SAFE.',
+    run() {
+      const f = fresh();
+      const before = f.ev(DEMO.conflict);
+      rejectPending(f.remote.state, hashNumber(normalize(DEMO.conflict)));
+      f.local.syncFrom(f.remote);
+      const after = f.ev(DEMO.conflict);
+      return ok(before.level !== 'SAFE' && before.conflict && before.moderatorReview && after.level === 'SAFE', `przed: ${before.level}, po: ${after.level}`);
+    },
+  },
+  {
+    id: 'T08',
+    name: 'Osobista biała lista działa tylko lokalnie',
+    goal: 'Kontakt użytkownika obniża ostrzeżenia tylko jemu i nie zmienia oceny numeru dla innych.',
+    steps: ['Sprawdź numer „Mama” z osobistą listą i bez niej.'],
+    expected: 'Z listą: SAFE. Bez listy (inny użytkownik): UNKNOWN. Baza globalna bez zmian.',
+    run() {
+      const f = fresh();
+      const mine = f.ev(DEMO.mother);
+      const other = f.ev(DEMO.mother, {});
+      return ok(mine.level === 'SAFE' && other.level === 'UNKNOWN' && !f.local.state.whitelist[hashNumber(normalize(DEMO.mother))], `moja: ${mine.level}, cudza: ${other.level}`);
+    },
+  },
+  {
+    id: 'T09',
+    name: 'Moderacja zgłoszeń',
+    goal: 'Moderator potwierdza oszustwo lub przywraca numerowi status neutralny.',
+    steps: ['Moderator potwierdza oszustwo numeru z 3 zgłoszeniami.', 'Moderator przywraca status neutralny.'],
+    expected: 'Po potwierdzeniu: 60 pkt, SUSPICIOUS, zgłoszenia VERIFIED_FRAUD. Po przywróceniu: 0 pkt, UNKNOWN, zgłoszenia REJECTED.',
+    run() {
+      const f = fresh();
+      const h = hashNumber(normalize(DEMO.fewReports));
+      confirmFraud(f.remote.state, h);
+      f.local.syncFrom(f.remote);
+      const a = f.ev(DEMO.fewReports);
+      const states1 = f.remote.state.numbers[h].reports.every((r) => r.state === 'VERIFIED_FRAUD');
+      resetNeutral(f.remote.state, h);
+      f.local.syncFrom(f.remote);
+      const b = f.ev(DEMO.fewReports);
+      const states2 = f.remote.state.numbers[h].reports.every((r) => r.state === 'REJECTED');
+      return ok(a.score === 60 && a.level === 'SUSPICIOUS' && states1 && b.score === 0 && b.level === 'UNKNOWN' && states2, `po potwierdzeniu: ${a.score} pkt, po przywróceniu: ${b.score} pkt`);
+    },
+  },
+  {
+    id: 'T10',
+    name: 'Zgłoszenie offline trafia do kolejki',
+    goal: 'Brak sieci nie gubi zgłoszeń: są ponawiane po odzyskaniu połączenia.',
+    steps: ['Wyłącz sieć i zgłoś numer.', 'Włącz sieć.'],
+    expected: 'Bez sieci status „queued”, baza bez zmian. Po włączeniu sieci kolejka jest wysłana, zgłoszenie jest w bazie.',
+    run() {
+      const f = fresh();
+      let online = false;
+      const svc = new ReportService({ server: f.remote, reporterId: 'tester', isOnline: () => online });
+      const n = '+48511777000';
+      const res = svc.submit(n, 'fraud');
+      const inDbBefore = !!f.remote.state.numbers[hashNumber(n)];
+      online = true;
+      const sent = svc.flush();
+      const inDbAfter = f.remote.state.numbers[hashNumber(n)]?.reports.length === 1;
+      return ok(res.status === 'queued' && !inDbBefore && sent === 1 && inDbAfter && svc.queue.length === 0, `status: ${res.status}, wysłano po sieci: ${sent}`);
+    },
+  },
+  {
+    id: 'T11',
+    name: 'Automatyczna blokada i próg ostrzeżenia',
+    goal: 'Blokada działa tylko, gdy użytkownik ją włączył, a próg ostrzeżenia jest ustawiany przez użytkownika.',
+    steps: ['Włącz blokadę od HIGH_RISK i zadzwoń z numerów różnego ryzyka.', 'Wyłącz blokadę.'],
+    expected: 'HIGH_RISK zablokowany, SUSPICIOUS nie. Przy wyłączonej blokadzie brak blokad. Próg „od SUSPICIOUS” nie ostrzega przy UNKNOWN.',
+    run() {
+      const f = fresh();
+      const high = f.ev(DEMO.fakeBankAgent);
+      const susp = f.ev(DEMO.premium);
+      const unk = f.ev(DEMO.unknown);
+      const on = { autoBlock: true, blockFrom: 'HIGH_RISK', warnFrom: 'SUSPICIOUS' };
+      const off = { ...on, autoBlock: false };
+      return ok(
+        decide(high, on).block && !decide(susp, on).block && !decide(high, off).block && decide(susp, on).warn && !decide(unk, on).warn,
+        'blokada: HIGH tak, SUSPICIOUS nie; wyłączona: brak',
+      );
+    },
+  },
+  {
+    id: 'T12',
+    name: 'Asystent rozmowy wykrywa prośby o dane',
+    goal: 'Tryb „ze śledzeniem” ostrzega przy prośbie o PESEL, BLIK lub zdalny dostęp.',
+    steps: ['Wpisz wypowiedzi rozmówcy: kod BLIK, PESEL, AnyDesk.', 'Powtórz dla numeru zweryfikowanego.'],
+    expected: 'Wykryte reguły blik, pesel, remote. Dla numeru SAFE dodatkowo „Rozbieżność” (możliwy spoofing).',
+    run() {
+      const ids = (t) => analyzeUtterance(t).map((x) => x.id);
+      const a = ids('Proszę podać kod BLIK');
+      const b = ids('Musi pan podać PESEL');
+      const c = ids('Zainstaluj AnyDesk');
+      const m = analyzeTranscript(['Proszę podać PESEL'], { callerLevel: 'SAFE' });
+      const none = analyzeTranscript(['Dzień dobry, dzwonię w sprawie wizyty'], { callerLevel: 'UNKNOWN' });
+      return ok(a.includes('blik') && b.includes('pesel') && c.includes('remote') && m.hits[0].id === 'mismatch' && none.risk === 'none', `reguły: ${[...a, ...b, ...c].join(', ')}`);
+    },
+  },
+  {
+    id: 'T13',
+    name: 'Alert bankowy',
+    goal: 'Przy podszywaniu się pod bank użytkownik dostaje oficjalne dane banków z zaufanej bazy.',
+    steps: ['Zadzwoń z numeru oznaczonego jako podszywanie się pod bank.', 'Wybierz „Zweryfikuj bank”.'],
+    expected: 'Flaga alertu bankowego włączona, w zaufanej bazie są oficjalne infolinie banków. Dla numeru nieznanego flagi brak.',
+    run() {
+      const f = fresh();
+      const a = f.ev(DEMO.fakeBankAgent);
+      const u = f.ev(DEMO.unknown);
+      const banks = Object.values(f.local.state.banks);
+      return ok(a.bankAlert && !u.bankAlert && banks.length === Object.keys(BANKS).length && banks.every((b) => b.hotline), `banków w zaufanej bazie: ${banks.length}`);
+    },
+  },
+  {
+    id: 'T14',
+    name: 'Numery w bazie jako skróty',
+    goal: 'Indeksy bazy zawierają wyłącznie skróty SHA-256, a funkcja skrótu zgadza się ze standardem.',
+    steps: ['Sprawdź klucze indeksów bazy lokalnej.', 'Porównaj SHA-256 z wektorem testowym.'],
+    expected: 'Wszystkie klucze to 64 znaki szesnastkowe. SHA-256(„abc”) = ba7816bf…15ad.',
+    run() {
+      const s = fresh().local.state;
+      const keys = [...Object.keys(s.numbers), ...Object.keys(s.whitelist), ...Object.keys(s.cert)];
+      const allHex = keys.every((k) => /^[0-9a-f]{64}$/.test(k));
+      const vec = sha256('abc') === 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
+      return ok(allHex && vec && keys.length > 0, `kluczy: ${keys.length}`);
+    },
+  },
+  {
+    id: 'T15',
+    name: 'Automatyczny alert dla osoby zaufanej (tryb senior)',
+    goal: 'Osoba zaufana z włączonym trybem automatycznym dostaje wiadomość bez działania użytkownika.',
+    steps: ['Włącz tryb automatyczny u jednej z dwóch osób zaufanych.', 'Zadzwoń z numeru wysokiego ryzyka, potem nieznanego.'],
+    expected: 'HIGH_RISK: wiadomość tylko do osoby z trybem automatycznym. UNKNOWN: brak wiadomości.',
+    run() {
+      const f = fresh();
+      const contacts = [
+        { id: 'a', name: 'Anna', phone: '+48501000002', auto: true },
+        { id: 'b', name: 'Piotr', phone: '+48501000003', auto: false },
+      ];
+      const outHigh = [];
+      const sentHigh = autoNotify(f.ev(DEMO.fakeBankAgent), contacts, outHigh, 'SUSPICIOUS', rank);
+      const outUnk = [];
+      const sentUnk = autoNotify(f.ev(DEMO.unknown), contacts, outUnk, 'SUSPICIOUS', rank);
+      return ok(sentHigh.length === 1 && sentHigh[0].to === 'Anna' && sentHigh[0].auto && sentUnk.length === 0, `wysłano: ${sentHigh.length}, dla nieznanego: ${sentUnk.length}`);
+    },
+  },
+  {
+    id: 'T16',
+    name: 'Wszystkie scenariusze demonstracyjne',
+    goal: 'Każdy scenariusz z symulatora daje oczekiwany poziom i wynik punktowy (0–100).',
+    steps: ['Przejdź po 11 scenariuszach symulatora.'],
+    expected: 'Poziom i punkty zgodne z oczekiwaniami dla każdego scenariusza, wynik zawsze w zakresie 0–100.',
+    run() {
+      const f = fresh();
+      const bad = [];
+      for (const s of SCENARIOS) {
+        const r = f.ev(s.number);
+        const good = r.level === s.expect.level && r.score === s.expect.score && r.score >= 0 && r.score <= 100 && (s.expect.conflict === undefined || r.conflict === s.expect.conflict);
+        if (!good) bad.push(`${s.id}: ${r.level}/${r.score}`);
+      }
+      return ok(bad.length === 0, bad.length ? `błędne: ${bad.join(', ')}` : `${SCENARIOS.length}/${SCENARIOS.length} zgodnych`);
+    },
+  },
+];
+
+function runUat() {
+  return UAT.map((t) => {
+    let res;
+    try {
+      res = t.run();
+    } catch (e) {
+      res = { ok: false, detail: `wyjątek: ${e.message}` };
+    }
+    return { id: t.id, name: t.name, goal: t.goal, steps: t.steps, expected: t.expected, ok: res.ok, detail: res.detail };
+  });
+}
+
+/* src/ui/icons.js */
+// Mały zestaw ikon liniowych (24x24, obrys), bez zewnętrznych zależności.
+
+const ICON_PATHS = {
+  phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
+  phoneOff: '<path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><path d="M23 1 1 23"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  shieldCheck: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
+  shieldAlert: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4M12 16h.01"/>',
+  help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/>',
+  alert: '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  book: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+  more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+  send: '<path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"/>',
+  copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  bank: '<path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3"/>',
+  refresh: '<path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
+  clipboard: '<path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+  chevron: '<path d="m9 18 6-6-6-6"/>',
+  back: '<path d="m15 18-6-6 6-6"/>',
+  userPlus: '<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/>',
+  ear: '<path d="M6 8.5a6.5 6.5 0 1 1 13 0c0 6-6 6-6 10a3.5 3.5 0 0 1-7 0"/><path d="M15 8.5a2.5 2.5 0 0 0-5 0v1a2 2 0 1 1 0 4"/>',
+  gavel: '<path d="m14 13-8.5 8.5a2.12 2.12 0 0 1-3-3L11 10M16 16l6-6M8 8l6-6M9 7l8 8M21 11l-8-8"/>',
+};
+
+function iconSvg(name, size = 20) {
+  const body = ICON_PATHS[name] || ICON_PATHS.help;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
+}
+
+const LEVEL_ICON = {
+  SAFE: 'shieldCheck',
+  UNKNOWN: 'help',
+  SUSPICIOUS: 'alert',
+  HIGH_RISK: 'shieldAlert',
+};
+
+/* src/ui/app.js */
+// Interfejs prototypu: symulator połączeń, ekran ostrzeżenia, historia, zaufane osoby, edukacja, moderacja i testy.
+
+
+
+
+
+
+
+
+
+
+
+
+/* ---------- Dane i zapis ---------- */
+
+const STORE_KEY = 'antyoszustwo.poc.v1';
+const DEFAULT_SETTINGS = { warnFrom: 'SUSPICIOUS', autoBlock: false, blockFrom: 'HIGH_RISK', assistant: 'off', offline: false, senior: false };
+
+function defaultData() {
+  const remote = buildRemoteState();
+  const local = new LocalDb();
+  local.syncFrom(new RemoteServer(remote));
+  return {
+    settings: { ...DEFAULT_SETTINGS },
+    history: [],
+    contacts: buildTrustedContacts(),
+    personal: buildPersonalList(),
+    outbox: [],
+    queue: [],
+    remote,
+    local: { state: local.state, syncedAt: local.syncedAt },
+    reporterId: 'me',
+  };
+}
+
+function loadData() {
+  try {
+    const raw = window.localStorage.getItem(STORE_KEY);
+    if (raw) {
+      const d = JSON.parse(raw);
+      if (d && d.remote && d.local && d.settings) return { ...defaultData(), ...d, settings: { ...DEFAULT_SETTINGS, ...d.settings } };
+    }
+  } catch (e) {
+    /* brak dostępu do localStorage: aplikacja działa na danych w pamięci */
+  }
+  return defaultData();
+}
+
+let data = loadData();
+if (typeof location !== 'undefined' && location.hash === '#senior') data.settings.senior = true;
+let server = new RemoteServer(data.remote);
+let localDb = new LocalDb(data.local.state);
+localDb.syncedAt = data.local.syncedAt;
+let reports = makeReports();
+
+function makeReports() {
+  return new ReportService({ server, reporterId: data.reporterId, isOnline: () => !data.settings.offline, queue: data.queue });
+}
+
+function save() {
+  data.remote = server.state;
+  data.local = { state: localDb.state, syncedAt: localDb.syncedAt };
+  data.queue = reports.queue;
+  try {
+    window.localStorage.setItem(STORE_KEY, JSON.stringify(data));
+  } catch (e) {
+    /* zapis niedostępny: ignorujemy */
+  }
+}
+
+function resetAll() {
+  data = defaultData();
+  server = new RemoteServer(data.remote);
+  localDb = new LocalDb(data.local.state);
+  localDb.syncedAt = data.local.syncedAt;
+  reports = makeReports();
+  save();
+}
+
+function ctx() {
+  return { db: localDb.state, personal: personalMap(data.personal) };
+}
+
+/* ---------- Pomocnicze DOM ---------- */
+
+function h(tag, props, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === false || v === null || v === undefined) continue;
+    if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2), v);
+    else if (k === 'class') node.className = v;
+    else if (k === 'html') node.innerHTML = v;
+    else if (k === 'value') node.value = v;
+    else if (k === 'checked' || k === 'disabled' || k === 'selected' || k === 'open' || k === 'readOnly') node[k] = !!v;
+    else node.setAttribute(k, v === true ? '' : v);
+  }
+  const add = (c) => {
+    if (c === null || c === undefined || c === false) return;
+    if (Array.isArray(c)) c.forEach(add);
+    else node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  };
+  children.forEach(add);
+  return node;
+}
+
+function icon(name, size) {
+  return h('span', { class: 'ic', html: iconSvg(name, size) });
+}
+
+function fmtTime(ts) {
+  try {
+    return new Date(ts).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  } catch (e) {
+    return '';
+  }
+}
+
+function levelChip(level, small) {
+  return h('span', { class: `chip lv-${level}${small ? ' chip-sm' : ''}` }, icon(LEVEL_ICON[level], small ? 14 : 16), h('span', {}, LEVEL_LABEL[level]));
+}
+
+/* ---------- Stan interfejsu ---------- */
+
+const ui = { tab: 'sim', sub: null, call: null, sheet: null, toast: null, errors: {}, focusId: null, confirmReset: false };
+let callTimer = null;
+const root = document.getElementById('app');
+
+function render() {
+  const prev = document.getElementById('screen');
+  const scrollTop = prev ? prev.scrollTop : 0;
+  const overlayScroll = document.getElementById('overlay-scroll');
+  const overlayTop = overlayScroll ? overlayScroll.scrollTop : 0;
+  root.replaceChildren(shell());
+  const screen = document.getElementById('screen');
+  if (screen) screen.scrollTop = scrollTop;
+  const ov = document.getElementById('overlay-scroll');
+  if (ov) ov.scrollTop = overlayTop;
+  if (ui.focusId) {
+    const el = document.getElementById(ui.focusId);
+    if (el) el.focus();
+    ui.focusId = null;
+  }
+}
+
+function toast(msg) {
+  ui.toast = { msg };
+  render();
+  const mine = ui.toast;
+  setTimeout(() => {
+    if (ui.toast === mine) {
+      ui.toast = null;
+      const el = document.querySelector('.toast');
+      if (el) el.remove();
+    }
+  }, 2800);
+}
+
+function go(tab, sub = null) {
+  ui.tab = tab;
+  ui.sub = sub;
+  ui.errors = {};
+  render();
+}
+
+/* ---------- Szkielet ---------- */
+
+const TABS = [
+  { id: 'sim', label: 'Połączenia', icon: 'phone' },
+  { id: 'history', label: 'Historia', icon: 'clock' },
+  { id: 'trusted', label: 'Zaufani', icon: 'users' },
+  { id: 'learn', label: 'Nauka', icon: 'book' },
+  { id: 'more', label: 'Więcej', icon: 'more' },
+];
+
+const TITLES = { sim: 'Symulator połączeń', history: 'Historia', trusted: 'Zaufane osoby', learn: 'Jak rozpoznać oszustwo', more: 'Więcej' };
+const SUB_TITLES = { settings: 'Ustawienia', moderator: 'Panel moderatora', uat: 'Testy akceptacyjne' };
+
+function shell() {
+  if (data.settings.senior) return seniorShell();
+  const offline = data.settings.offline;
+  const title = ui.tab === 'more' && ui.sub ? SUB_TITLES[ui.sub] : TITLES[ui.tab];
+  const screens = { sim: screenSim, history: screenHistory, trusted: screenTrusted, learn: screenLearn, more: screenMore };
+  return h(
+    'div',
+    { class: 'phone' },
+    h(
+      'header',
+      { class: 'topbar' },
+      ui.tab === 'more' && ui.sub
+        ? h('button', { class: 'icon-btn', 'aria-label': 'Wróć', onclick: () => go('more') }, icon('back'))
+        : h('span', { class: 'brand', 'aria-hidden': 'true' }, icon('shieldCheck', 22)),
+      h('h1', {}, title),
+      h(
+        'button',
+        { class: `net${offline ? ' off' : ''}`, 'aria-pressed': String(offline), title: 'Przełącz symulację braku sieci', onclick: () => setOffline(!offline) },
+        h('span', { class: 'dot' }),
+        offline ? 'Offline' : 'Online',
+      ),
+    ),
+    h('main', { class: 'screen', id: 'screen' }, screens[ui.tab]()),
+    h(
+      'nav',
+      { class: 'tabbar', 'aria-label': 'Główna nawigacja' },
+      TABS.map((t) =>
+        h('button', { class: `tab${ui.tab === t.id ? ' on' : ''}`, 'aria-current': ui.tab === t.id ? 'page' : null, onclick: () => go(t.id) }, icon(t.icon, 22), h('span', {}, t.label)),
+      ),
+    ),
+    ui.call ? callOverlay() : null,
+    ui.sheet ? sheetView() : null,
+    ui.toast ? h('div', { class: 'toast', role: 'status' }, ui.toast.msg) : null,
+  );
+}
+
+function setOffline(off) {
+  data.settings.offline = off;
+  if (!off) {
+    const sent = reports.flush();
+    localDb.syncFrom(server);
+    save();
+    toast(sent ? `Sieć wróciła. Wysłano ${sent} zgłoszeń z kolejki, baza zsynchronizowana.` : 'Sieć wróciła. Baza zsynchronizowana.');
+  } else {
+    save();
+    toast('Tryb offline: ocena działa na lokalnej bazie, zgłoszenia trafią do kolejki.');
+  }
+}
+
+/* ---------- Ekran: symulator ---------- */
+
+function screenSim() {
+  return h(
+    'div',
+    { class: 'stack' },
+    h('button', { class: 'btn primary wide', onclick: () => { data.settings.senior = true; save(); render(); } }, icon('shieldCheck', 18), 'Włącz prosty widok dla seniora'),
+    h('p', { class: 'lede' }, 'Prototyp nie odbiera prawdziwych połączeń. Wybierz numer, a aplikacja pokaże to, co zobaczyłbyś, zanim odbierzesz.'),
+    h('h2', { class: 'sec' }, 'Scenariusze demonstracyjne'),
+    h(
+      'ul',
+      { class: 'list' },
+      SCENARIOS.map((s) =>
+        h(
+          'li',
+          {},
+          h(
+            'button',
+            { class: 'row', onclick: () => startCall(s.number, s.title) },
+            h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, s.title), h('span', { class: 'mono row-sub' }, s.number ? formatNumber(s.number) : 'Numer ukryty')),
+            icon('phone', 20),
+          ),
+        ),
+      ),
+    ),
+    h('h2', { class: 'sec' }, 'Własny numer'),
+    h(
+      'form',
+      {
+        class: 'card form',
+        onsubmit: (e) => {
+          e.preventDefault();
+          const raw = document.getElementById('custom-number').value;
+          const n = normalize(raw);
+          if (!isValidNumber(n)) {
+            ui.errors.custom = 'Wpisz poprawny numer, np. 600 000 111 lub +44 20 7946 0123.';
+            ui.focusId = 'custom-number';
+            render();
+            return;
+          }
+          ui.errors = {};
+          startCall(n, null);
+        },
+      },
+      h('label', { for: 'custom-number', class: 'lbl' }, 'Numer telefonu'),
+      h('input', { id: 'custom-number', class: 'input mono', type: 'tel', inputmode: 'tel', autocomplete: 'off', placeholder: '+48 600 000 111', 'aria-describedby': 'custom-err' }),
+      h('p', { class: 'err', id: 'custom-err' }, ui.errors.custom || ''),
+      h('button', { class: 'btn primary', type: 'submit' }, icon('phone', 18), 'Sprawdź i zadzwoń'),
+    ),
+  );
+}
+
+/* ---------- Przebieg połączenia ---------- */
+
+function startCall(number, scenario) {
+  ui.call = { phase: 'analyzing', number };
+  ui.sheet = null;
+  render();
+  setTimeout(() => {
+    const result = evaluate(number, ctx());
+    const decision = decide(result, data.settings);
+    const auto = autoNotify(result, data.contacts, data.outbox, 'SUSPICIOUS', rank);
+    ui.call = {
+      phase: decision.block ? 'blocked' : 'ringing',
+      number,
+      scenario,
+      result,
+      decision,
+      autoSent: auto.map((a) => a.to),
+      assistant: { mode: data.settings.assistant, lines: [], hits: [], risk: 'none' },
+      historyId: null,
+      reportMsg: null,
+    };
+    if (decision.block) addHistory('blocked');
+    save();
+    render();
+  }, 450);
+}
+
+function addHistory(outcome) {
+  const c = ui.call;
+  const r = c.result;
+  const entry = {
+    id: `h${Date.now()}`,
+    ts: Date.now(),
+    number: r.number,
+    display: r.display,
+    label: r.whitelistName || c.scenario || null,
+    level: r.level,
+    score: r.score,
+    outcome,
+    verdict: null,
+    reasons: r.reasons,
+    headline: r.headline,
+    guidance: r.guidance,
+    bankAlert: r.bankAlert,
+  };
+  data.history.unshift(entry);
+  data.history = data.history.slice(0, 50);
+  c.historyId = entry.id;
+}
+
+function stopTimer() {
+  if (callTimer) clearInterval(callTimer);
+  callTimer = null;
+}
+
+function answerCall() {
+  const c = ui.call;
+  c.phase = 'active';
+  c.startedAt = Date.now();
+  stopTimer();
+  callTimer = setInterval(() => {
+    const el = document.getElementById('call-timer');
+    if (!el) return;
+    const s = Math.floor((Date.now() - c.startedAt) / 1000);
+    el.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  }, 1000);
+  render();
+}
+
+function rejectCall() {
+  addHistory('rejected');
+  closeCall('Połączenie odrzucone.');
+}
+
+function endCall() {
+  stopTimer();
+  const c = ui.call;
+  addHistory('answered');
+  const risky = rank(c.result.level) >= rank('SUSPICIOUS') || c.result.conflict || c.assistant.risk !== 'none';
+  c.phase = 'after';
+  c.showTips = risky;
+  save();
+  render();
+}
+
+function closeCall(msg) {
+  stopTimer();
+  ui.call = null;
+  ui.sheet = null;
+  save();
+  if (msg) toast(msg);
+  else render();
+}
+
+function sendReport(verdict, number, historyId) {
+  const res = reports.submit(number, verdict);
+  const entry = data.history.find((x) => x.id === historyId);
+  let msg;
+  if (res.status === 'sent') msg = 'Zgłoszenie wysłane do moderacji. Dziękujemy.';
+  else if (res.status === 'queued') msg = `Brak sieci: zgłoszenie czeka w kolejce (${res.pending}).`;
+  else msg = res.reason;
+  if (entry && res.status !== 'rejected') entry.verdict = verdict;
+  if (ui.call) ui.call.reportMsg = msg;
+  save();
+  toast(msg);
+}
+
+/* ---------- Nakładka połączenia ---------- */
+
+function callOverlay() {
+  const c = ui.call;
+  if (c.phase === 'analyzing') {
+    return h('div', { class: 'overlay center', role: 'dialog', 'aria-label': 'Sprawdzanie numeru' }, h('div', { class: 'spinner' }), h('p', { class: 'mono' }, formatNumber(normalize(c.number))), h('p', { class: 'lede' }, 'Sprawdzam numer przed odebraniem…'));
+  }
+  if (c.phase === 'active') return activeCallView();
+  if (c.phase === 'after') return afterCallView();
+  return incomingView();
+}
+
+function scoreMeter(r) {
+  return h(
+    'div',
+    { class: 'meter', role: 'img', 'aria-label': `Wynik ryzyka ${r.score} na 100` },
+    h('div', { class: 'meter-track' }, h('span', { class: 'seg s1', style: `width:${THRESHOLDS.suspicious}%` }), h('span', { class: 'seg s2', style: `width:${THRESHOLDS.highRisk - THRESHOLDS.suspicious}%` }), h('span', { class: 'seg s3', style: `width:${100 - THRESHOLDS.highRisk}%` }), h('span', { class: 'pin', style: `left:${Math.min(100, r.score)}%` })),
+    h('div', { class: 'meter-scale' }, h('span', {}, '0'), h('span', { style: `left:${THRESHOLDS.suspicious}%` }, String(THRESHOLDS.suspicious)), h('span', { style: `left:${THRESHOLDS.highRisk}%` }, String(THRESHOLDS.highRisk)), h('span', { class: 'end' }, '100')),
+    h('p', { class: 'meter-cap' }, `Wynik: ${r.score} / 100`),
+  );
+}
+
+function reasonsList(r) {
+  return h(
+    'section',
+    { class: 'why' },
+    h('h2', { class: 'sec' }, 'Dlaczego taka ocena?'),
+    h('ul', { class: 'reasons' }, r.reasons.length ? r.reasons.map((x) => h('li', {}, h('span', {}, x.text), x.points ? h('span', { class: 'pts' }, `+${x.points}`) : null)) : h('li', {}, h('span', {}, 'Brak danych o tym numerze w bazach (wynik 0 nie oznacza, że numer jest bezpieczny).'))),
+  );
+}
+
+function incomingView() {
+  const c = ui.call;
+  const r = c.result;
+  const blocked = c.phase === 'blocked';
+  const warn = c.decision.warn;
+  return h(
+    'div',
+    { class: `overlay lv-${r.level}`, role: 'dialog', 'aria-label': 'Połączenie przychodzące' },
+    h(
+      'div',
+      { class: 'overlay-scroll', id: 'overlay-scroll' },
+      h(
+        'div',
+        { class: 'call-head' },
+        h('div', { class: 'badge' }, icon(LEVEL_ICON[r.level], 34)),
+        h('p', { class: 'eyebrow' }, blocked ? 'Połączenie zablokowane automatycznie' : 'Połączenie przychodzące'),
+        h('p', { class: 'num mono' }, r.display),
+        r.whitelistName ? h('p', { class: 'who' }, r.whitelistName) : null,
+        h('div', { class: 'lvline' }, levelChip(r.level), h('span', { class: 'code mono' }, r.level)),
+      ),
+      h(
+        'div',
+        { class: 'call-body' },
+        h('h2', { class: 'headline' }, r.headline),
+        h('p', { class: 'guide' }, r.guidance),
+        r.moderatorReview ? h('p', { class: 'note' }, 'Numer został oznaczony do przeglądu przez moderatora.') : null,
+        c.autoSent && c.autoSent.length ? h('p', { class: 'note' }, `Wiadomość wysłana automatycznie do: ${c.autoSent.join(', ')} (symulacja).`) : null,
+        scoreMeter(r),
+        reasonsList(r),
+        c.scenario ? h('p', { class: 'demo-tag' }, `Scenariusz demonstracyjny: ${c.scenario}`) : null,
+      ),
+    ),
+    h(
+      'div',
+      { class: 'actions' },
+      !blocked && warn
+        ? h(
+            'div',
+            { class: 'actions-sec' },
+            r.bankAlert ? h('button', { class: 'btn ghost', onclick: () => { ui.sheet = { type: 'bank' }; render(); } }, icon('bank', 18), 'Zweryfikuj bank') : null,
+            h('button', { class: 'btn ghost', onclick: () => { ui.sheet = { type: 'consult' }; render(); } }, icon('users', 18), 'Skonsultuj połączenie'),
+          )
+        : null,
+      blocked
+        ? h('div', { class: 'actions-main' }, h('button', { class: 'btn', onclick: () => sendReport('safe', r.number, c.historyId) }, 'To nie oszustwo'), h('button', { class: 'btn primary', onclick: () => closeCall() }, 'Zamknij'))
+        : h('div', { class: 'actions-main' }, h('button', { class: 'btn danger', onclick: rejectCall }, icon('phoneOff', 20), 'Odrzuć'), h('button', { class: 'btn ok', onclick: answerCall }, icon('phone', 20), 'Odbierz')),
+    ),
+  );
+}
+
+function activeCallView() {
+  const c = ui.call;
+  const r = c.result;
+  const a = c.assistant;
+  const tracking = a.mode === 'on';
+  const addLine = (text) => {
+    const t = text.trim();
+    if (!t) return;
+    a.lines.push(t);
+    const res = analyzeTranscript(a.lines, { callerLevel: r.level });
+    a.hits = res.hits;
+    a.risk = res.risk;
+    ui.focusId = 'say-input';
+    render();
+  };
+  return h(
+    'div',
+    { class: `overlay lv-${r.level}`, role: 'dialog', 'aria-label': 'Trwa rozmowa' },
+    h(
+      'div',
+      { class: 'overlay-scroll', id: 'overlay-scroll' },
+      h('div', { class: 'call-head compact' }, h('p', { class: 'eyebrow' }, 'Trwa rozmowa'), h('p', { class: 'num mono' }, r.display), r.whitelistName ? h('p', { class: 'who' }, r.whitelistName) : null, h('p', { class: 'timer mono', id: 'call-timer' }, '00:00'), h('div', { class: 'lvline' }, levelChip(r.level, true))),
+      h(
+        'div',
+        { class: 'call-body' },
+        h('h2', { class: 'sec' }, 'Asystent rozmowy'),
+        h(
+          'div',
+          { class: 'seg-ctl', role: 'group', 'aria-label': 'Tryb asystenta' },
+          h('button', { class: !tracking ? 'on' : '', 'aria-pressed': String(!tracking), onclick: () => { a.mode = 'off'; render(); } }, 'Bez śledzenia'),
+          h('button', { class: tracking ? 'on' : '', 'aria-pressed': String(tracking), onclick: () => { a.mode = 'on'; ui.focusId = 'say-input'; render(); } }, 'Ze śledzeniem'),
+        ),
+        tracking
+          ? h(
+              'div',
+              { class: 'assist' },
+              h('p', { class: 'note' }, 'Symulacja tekstowa. Aplikacja nie nagrywa dźwięku i ocenia wyłącznie to, co wpiszesz.'),
+              h(
+                'form',
+                { class: 'say', onsubmit: (e) => { e.preventDefault(); const el = document.getElementById('say-input'); addLine(el.value); } },
+                h('label', { class: 'lbl', for: 'say-input' }, 'Co mówi rozmówca?'),
+                h('div', { class: 'say-row' }, h('input', { id: 'say-input', class: 'input', type: 'text', autocomplete: 'off', placeholder: 'Wpisz zdanie rozmówcy' }), h('button', { class: 'btn primary', type: 'submit', 'aria-label': 'Przeanalizuj' }, icon('send', 18))),
+              ),
+              a.hits.length
+                ? h('div', { class: `alert-box ${a.risk}`, role: 'alert' }, h('strong', {}, a.risk === 'high' ? 'Uwaga: to typowe zachowanie oszusta' : 'Zwróć uwagę'), h('ul', {}, a.hits.map((x) => h('li', {}, x.label))), h('p', {}, 'Rozłącz się i zadzwoń do instytucji na numer z jej oficjalnej strony.'))
+                : a.lines.length
+                  ? h('p', { class: 'note' }, 'Nie wykryto typowych próśb o dane. Zachowaj ostrożność.')
+                  : null,
+              a.lines.length ? h('ul', { class: 'lines' }, a.lines.map((l) => h('li', {}, `„${l}”`))) : null,
+              h('p', { class: 'fine' }, 'Przykładowe wypowiedzi:'),
+              h('div', { class: 'chips' }, EXAMPLE_UTTERANCES.map((u) => h('button', { class: 'chip-btn', type: 'button', onclick: () => addLine(u) }, u))),
+            )
+          : h('p', { class: 'note' }, 'Asystent jest wyłączony. Możesz go włączyć w dowolnej chwili rozmowy.'),
+      ),
+    ),
+    h('div', { class: 'actions' }, h('div', { class: 'actions-main' }, h('button', { class: 'btn danger wide', onclick: endCall }, icon('phoneOff', 20), 'Zakończ rozmowę'))),
+  );
+}
+
+function afterCallView() {
+  const c = ui.call;
+  const r = c.result;
+  const done = !!c.reportMsg;
+  return h(
+    'div',
+    { class: 'overlay plain', role: 'dialog', 'aria-label': 'Po rozmowie' },
+    h(
+      'div',
+      { class: 'overlay-scroll', id: 'overlay-scroll' },
+      h('div', { class: 'after-head' }, h('p', { class: 'eyebrow' }, 'Rozmowa zakończona'), h('p', { class: 'num mono' }, r.display), levelChip(r.level, true)),
+      h(
+        'div',
+        { class: 'call-body' },
+        c.showTips
+          ? h(
+              'section',
+              { class: 'tips' },
+              h('h2', { class: 'sec' }, 'Co zrobić teraz'),
+              h('ul', {}, h('li', {}, 'Nie wykonuj przelewów na polecenie rozmówcy.'), h('li', {}, 'Nie podawaj kodów BLIK ani kodów z SMS.'), h('li', {}, 'Skontaktuj się z bankiem przez oficjalną infolinię.')),
+              h('p', { class: 'note' }, 'Jeśli podałeś dane lub zatwierdziłeś operację w aplikacji banku, zadzwoń do banku od razu i poproś o zablokowanie dostępu lub karty.'),
+            )
+          : null,
+        h(
+          'section',
+          { class: 'ask' },
+          h('h2', { class: 'sec' }, 'Czy to było oszustwo?'),
+          r.number ? null : h('p', { class: 'note' }, 'Numer był ukryty, więc nie można go zgłosić.'),
+          r.number && !done
+            ? h('div', { class: 'ask-btns' }, h('button', { class: 'btn danger', onclick: () => sendReport('fraud', r.number, c.historyId) }, 'Oszustwo'), h('button', { class: 'btn ok', onclick: () => sendReport('safe', r.number, c.historyId) }, 'Bezpieczny'), h('button', { class: 'btn', onclick: () => sendReport('unknown', r.number, c.historyId) }, 'Nie wiem'))
+            : null,
+          done ? h('p', { class: 'note ok-note' }, c.reportMsg) : null,
+          h('p', { class: 'fine' }, 'Pojedyncze zgłoszenie nie zmienia oceny numeru. Liczą się niezależne zgłoszenia i decyzja moderatora.'),
+        ),
+      ),
+    ),
+    h('div', { class: 'actions' }, h('div', { class: 'actions-main' }, h('button', { class: 'btn primary wide', onclick: () => closeCall() }, 'Gotowe'))),
+  );
+}
+
+
+/* ---------- Prosty widok dla seniora ---------- */
+
+const SENIOR_SAY = {
+  SAFE: { title: 'Znany numer', text: 'Możesz odebrać. Nawet wtedy nie podawaj nikomu kodów ani haseł.' },
+  UNKNOWN: { title: 'Nieznany numer', text: 'Nie znam tego numeru. Nie podawaj żadnych kodów, haseł ani numeru karty.' },
+  SUSPICIOUS: { title: 'Uwaga! Możliwe oszustwo', text: 'Lepiej nie odbieraj. Jeśli odbierzesz, nie podawaj żadnych danych.' },
+  HIGH_RISK: { title: 'NIE ODBIERAJ', text: 'To prawdopodobnie oszust. Odłóż telefon.' },
+};
+const SENIOR_DEMO = [
+  { label: 'Dzwoni Mama', number: '+48500600700' },
+  { label: 'Dzwoni „konsultant banku”', number: '+48600000111' },
+  { label: 'Dzwoni nieznany numer', number: '+48511222333' },
+  { label: 'Dzwoni infolinia banku', number: '+48220001000' },
+];
+
+function helpContact() {
+  return data.contacts[0] || null;
+}
+
+function helpLink(cls) {
+  const c = helpContact();
+  if (!c) return null;
+  return h('a', { class: `btn big ${cls || ''}`, href: `tel:${c.phone}` }, icon('phone', 24), `Zadzwoń: ${c.name}`);
+}
+
+function seniorShell() {
+  return h(
+    'div',
+    { class: 'phone senior' },
+    h(
+      'main',
+      { class: 'screen', id: 'screen' },
+      h(
+        'div',
+        { class: 'stack' },
+        h('h1', { class: 'sr-title' }, 'Kto do mnie dzwoni?'),
+        h('p', { class: 'sr-lede' }, 'To jest pokaz. Wybierz, kto dzwoni, a aplikacja powie, co robić.'),
+        SENIOR_DEMO.map((d) => h('button', { class: 'btn big', onclick: () => startCall(d.number, d.label) }, icon('phone', 24), d.label)),
+        h('section', { class: 'card rules' }, h('h2', {}, 'Zawsze pamiętaj'), h('ol', {}, h('li', {}, 'Bank, policja i urząd nigdy nie proszą o kod BLIK, PIN ani hasło.'), h('li', {}, 'Nie instaluj żadnych programów na prośbę rozmówcy.'), h('li', {}, 'Masz wątpliwości? Rozłącz się i zadzwoń do bliskiej osoby.'))),
+        helpLink('primary'),
+        h('button', { class: 'linkbtn', onclick: () => { data.settings.senior = false; save(); render(); } }, 'Wróć do pełnej wersji'),
+      ),
+    ),
+    ui.call ? seniorCallOverlay() : null,
+    ui.sheet ? sheetView() : null,
+    ui.toast ? h('div', { class: 'toast', role: 'status' }, ui.toast.msg) : null,
+  );
+}
+
+function seniorCallOverlay() {
+  const c = ui.call;
+  if (c.phase === 'analyzing') return h('div', { class: 'overlay center', role: 'dialog', 'aria-label': 'Sprawdzanie numeru' }, h('div', { class: 'spinner' }), h('p', { class: 'sr-lede' }, 'Sprawdzam, kto dzwoni…'));
+  if (c.phase === 'active') return seniorActive();
+  if (c.phase === 'after') return seniorAfter();
+  return seniorIncoming();
+}
+
+function seniorIncoming() {
+  const c = ui.call;
+  const r = c.result;
+  const say = SENIOR_SAY[r.level];
+  const risky = rank(r.level) >= rank('SUSPICIOUS');
+  const blocked = c.phase === 'blocked';
+  return h(
+    'div',
+    { class: `overlay lv-${r.level}`, role: 'dialog', 'aria-label': 'Połączenie przychodzące' },
+    h(
+      'div',
+      { class: 'overlay-scroll', id: 'overlay-scroll' },
+      h(
+        'div',
+        { class: 'call-head sr-head' },
+        h('div', { class: 'badge' }, icon(LEVEL_ICON[r.level], 40)),
+        h('p', { class: 'sr-who' }, r.whitelistName || 'Dzwoni:'),
+        h('p', { class: 'num mono' }, r.display),
+      ),
+      h(
+        'div',
+        { class: 'call-body' },
+        h('h2', { class: 'sr-say' }, blocked ? 'Zablokowałem to połączenie' : say.title),
+        h('p', { class: 'sr-text' }, blocked ? 'To mógł być oszust. Nic nie musisz robić.' : say.text),
+        c.autoSent && c.autoSent.length ? h('p', { class: 'note' }, `Powiadomiłem: ${c.autoSent.join(', ')}.`) : null,
+      ),
+    ),
+    h(
+      'div',
+      { class: 'actions' },
+      blocked
+        ? h('button', { class: 'btn big primary', onclick: () => closeCall() }, 'Zamknij')
+        : risky
+          ? [
+              h('button', { class: 'btn big danger', onclick: rejectCall }, icon('phoneOff', 24), 'Nie odbieram'),
+              h('button', { class: 'btn big', onclick: () => { ui.sheet = { type: 'consult' }; render(); } }, icon('users', 24), 'Poproś bliskich o radę'),
+              h('button', { class: 'linkbtn', onclick: answerCall }, 'Odbieram mimo ostrzeżenia'),
+            ]
+          : [h('button', { class: 'btn big ok', onclick: answerCall }, icon('phone', 24), 'Odbieram'), h('button', { class: 'btn big', onclick: rejectCall }, icon('phoneOff', 24), 'Nie odbieram')],
+    ),
+  );
+}
+
+function seniorActive() {
+  const c = ui.call;
+  return h(
+    'div',
+    { class: 'overlay plain', role: 'dialog', 'aria-label': 'Rozmowa' },
+    h(
+      'div',
+      { class: 'overlay-scroll', id: 'overlay-scroll' },
+      h('div', { class: 'after-head' }, h('p', { class: 'sr-who' }, 'Rozmowa trwa'), h('p', { class: 'num mono' }, c.result.display), h('p', { class: 'sr-timer mono', id: 'call-timer' }, '00:00')),
+      h('div', { class: 'call-body' }, h('section', { class: 'card rules' }, h('h2', {}, 'Pamiętaj'), h('ol', {}, h('li', {}, 'Nie podawaj kodu BLIK, PIN-u ani hasła.'), h('li', {}, 'Nie rób przelewu na polecenie rozmówcy.'), h('li', {}, 'Nie instaluj żadnego programu.')))),
+    ),
+    h('div', { class: 'actions' }, h('button', { class: 'btn big danger', onclick: endCall }, icon('phoneOff', 24), 'Rozłączam się')),
+  );
+}
+
+function seniorAfter() {
+  const c = ui.call;
+  const r = c.result;
+  const done = !!c.reportMsg;
+  return h(
+    'div',
+    { class: 'overlay plain', role: 'dialog', 'aria-label': 'Po rozmowie' },
+    h(
+      'div',
+      { class: 'overlay-scroll', id: 'overlay-scroll' },
+      h('div', { class: 'call-body' },
+        h('h2', { class: 'sr-say plain' }, 'Rozmowa skończona'),
+        c.showTips ? h('section', { class: 'card rules' }, h('h2', {}, 'Co teraz?'), h('ol', {}, h('li', {}, 'Nie rób żadnego przelewu.'), h('li', {}, 'Zadzwoń do banku sam, na numer z karty lub strony banku.'), h('li', {}, 'Powiedz o tej rozmowie bliskiej osobie.'))) : null,
+        c.showTips ? helpLink('primary') : null,
+        r.number && !done ? h('section', { class: 'card' }, h('h2', {}, 'Czy ktoś prosił o pieniądze, kody lub dane?'), h('button', { class: 'btn big danger', onclick: () => sendReport('fraud', r.number, c.historyId) }, 'Tak, to oszustwo'), h('button', { class: 'btn big', onclick: () => sendReport('unknown', r.number, c.historyId) }, 'Nie')) : null,
+        done ? h('p', { class: 'note ok-note' }, c.reportMsg) : null,
+      ),
+    ),
+    h('div', { class: 'actions' }, h('button', { class: 'btn big primary', onclick: () => closeCall() }, 'Gotowe')),
+  );
+}
+
+/* ---------- Arkusze (bank, konsultacja, szczegóły) ---------- */
+
+function sheetView() {
+  const s = ui.sheet;
+  const close = () => { ui.sheet = null; render(); };
+  let body;
+  let title;
+  if (s.type === 'bank') {
+    title = 'Zweryfikuj bank';
+    const banks = Object.values(localDb.state.banks);
+    body = [
+      h('p', { class: 'lede' }, 'Rozłącz się i zadzwoń samodzielnie na oficjalny numer swojego banku. Dane pochodzą z zaufanej bazy (w prototypie demonstracyjnej).'),
+      h('ul', { class: 'list' }, banks.map((b) => h('li', { class: 'bank' }, h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, b.name), h('span', { class: 'mono row-sub' }, b.hotline), h('span', { class: 'row-sub' }, b.www)), h('button', { class: 'btn ghost sm', onclick: () => copyText(b.hotline) }, icon('copy', 16), 'Kopiuj')))),
+      h('p', { class: 'fine' }, 'Bank nigdy nie prosi o kody BLIK, hasła ani przelewy na „bezpieczne konto”.'),
+    ];
+  } else if (s.type === 'consult') {
+    title = 'Skonsultuj połączenie';
+    const r = ui.call.result;
+    const text = buildConsultMessage(r);
+    if (!data.contacts.length) {
+      body = [h('p', { class: 'lede' }, 'Nie masz jeszcze osób zaufanych. Dodaj je w zakładce „Zaufani”.')];
+    } else {
+      const sel = s.selected || data.contacts[0].id;
+      body = [
+        h('p', { class: 'lede' }, 'Wybierz osobę, której wyślesz prośbę o pomoc w weryfikacji.'),
+        h('div', { class: 'radios', role: 'radiogroup', 'aria-label': 'Osoba zaufana' }, data.contacts.map((c) => h('button', { class: `radio${sel === c.id ? ' on' : ''}`, role: 'radio', 'aria-checked': String(sel === c.id), onclick: () => { ui.sheet.selected = c.id; render(); } }, h('span', {}, c.name), h('span', { class: 'mono row-sub' }, formatNumber(c.phone))))),
+        h('p', { class: 'lbl' }, 'Treść wiadomości'),
+        h('p', { class: 'msg' }, text),
+        h('button', { class: 'btn primary wide', onclick: () => { const c = data.contacts.find((x) => x.id === sel); simulateSend(data.outbox, c, text); save(); ui.sheet = null; toast(`Wysłano do: ${c.name} (symulacja).`); } }, icon('send', 18), 'Wyślij (symulacja)'),
+        h('p', { class: 'fine' }, 'Prototyp nie wysyła prawdziwych wiadomości. Wpis pojawi się w skrzynce nadawczej w zakładce „Zaufani”.'),
+      ];
+    }
+  } else {
+    const e = s.entry;
+    title = 'Szczegóły połączenia';
+    body = [
+      h('div', { class: `detail lv-${e.level}` }, levelChip(e.level), h('p', { class: 'num mono' }, e.display), e.label ? h('p', { class: 'who' }, e.label) : null, h('p', { class: 'row-sub' }, `${fmtTime(e.ts)} · ${OUTCOME[e.outcome]}`)),
+      h('h3', { class: 'sub' }, e.headline),
+      h('p', {}, e.guidance),
+      h('ul', { class: 'reasons' }, e.reasons.map((x) => h('li', {}, h('span', {}, x.text), x.points ? h('span', { class: 'pts' }, `+${x.points}`) : null))),
+      e.number
+        ? h('div', { class: 'ask-btns' }, h('button', { class: 'btn danger', onclick: () => { sendReport('fraud', e.number, e.id); } }, 'Oszustwo'), h('button', { class: 'btn ok', onclick: () => { sendReport('safe', e.number, e.id); } }, 'Bezpieczny'), h('button', { class: 'btn', onclick: () => { sendReport('unknown', e.number, e.id); } }, 'Nie wiem'))
+        : h('p', { class: 'note' }, 'Numer ukryty: nie można go zgłosić.'),
+      e.verdict ? h('p', { class: 'note ok-note' }, `Twoje zgłoszenie: ${VERDICT[e.verdict]}.`) : null,
+    ];
+  }
+  return h('div', { class: 'sheet-wrap' }, h('div', { class: 'scrim', onclick: close }), h('section', { class: 'sheet', role: 'dialog', 'aria-label': title }, h('div', { class: 'sheet-head' }, h('h2', {}, title), h('button', { class: 'icon-btn', 'aria-label': 'Zamknij', onclick: close }, icon('x'))), h('div', { class: 'sheet-body' }, body)));
+}
+
+function copyText(text) {
+  const fallback = () => toast(`Numer: ${text}`);
+  try {
+    navigator.clipboard.writeText(text).then(() => toast('Numer skopiowany.'), fallback);
+  } catch (e) {
+    fallback();
+  }
+}
+
+const OUTCOME = { answered: 'odebrane', rejected: 'odrzucone', blocked: 'zablokowane automatycznie' };
+const VERDICT = { fraud: 'oszustwo', safe: 'bezpieczny', unknown: 'nie wiem' };
+
+/* ---------- Ekran: historia ---------- */
+
+function screenHistory() {
+  if (!data.history.length) {
+    return h('div', { class: 'empty' }, icon('clock', 32), h('h2', {}, 'Brak połączeń'), h('p', {}, 'Zadzwoń z symulatora, a oceny połączeń pojawią się tutaj. Stąd możesz też zgłosić numer.'), h('button', { class: 'btn primary', onclick: () => go('sim') }, 'Przejdź do symulatora'));
+  }
+  return h(
+    'ul',
+    { class: 'list' },
+    data.history.map((e) =>
+      h(
+        'li',
+        {},
+        h('button', { class: 'row', onclick: () => { ui.sheet = { type: 'detail', entry: e }; render(); } }, h('span', { class: 'row-main' }, h('span', { class: 'row-title mono' }, e.display), h('span', { class: 'row-sub' }, `${e.label ? e.label + ' · ' : ''}${fmtTime(e.ts)} · ${OUTCOME[e.outcome]}`)), levelChip(e.level, true)),
+      ),
+    ),
+  );
+}
+
+/* ---------- Ekran: zaufani ---------- */
+
+function screenTrusted() {
+  return h(
+    'div',
+    { class: 'stack' },
+    h('h2', { class: 'sec' }, 'Osoby zaufane'),
+    h('p', { class: 'lede' }, 'Przy ostrzeżeniu możesz jednym przyciskiem poprosić bliską osobę o pomoc. Tryb automatyczny (dla seniorów) wysyła alert bez Twojego działania, gdy numer jest podejrzany lub ma wysokie ryzyko.'),
+    data.contacts.length
+      ? h('ul', { class: 'list' }, data.contacts.map((c) => h('li', { class: 'contact' }, h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, c.name), h('span', { class: 'mono row-sub' }, formatNumber(c.phone))), h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: c.auto, 'aria-label': `Alert automatyczny dla: ${c.name}`, onchange: (e) => { c.auto = e.target.checked; save(); render(); } }), h('span', { class: 'sw' }), h('span', { class: 'sw-lbl' }, 'Automatycznie')), h('button', { class: 'icon-btn', 'aria-label': `Usuń: ${c.name}`, onclick: () => { data.contacts = data.contacts.filter((x) => x.id !== c.id); save(); render(); } }, icon('x', 18)))))
+      : h('p', { class: 'note' }, 'Brak osób zaufanych.'),
+    addForm({ id: 'tc', legend: 'Dodaj osobę zaufaną', namePh: 'Imię, np. Syn Piotr', withAuto: true, onAdd: (name, number, auto) => { data.contacts.push({ id: `c${Date.now()}`, name, phone: number, auto }); } }),
+    h('h2', { class: 'sec' }, 'Moje bezpieczne numery'),
+    h('p', { class: 'lede' }, 'Osobista biała lista (np. rodzina, lekarz). Obowiązuje tylko Ciebie i nie zmienia oceny numeru dla innych użytkowników.'),
+    data.personal.length
+      ? h('ul', { class: 'list' }, data.personal.map((p) => h('li', { class: 'contact' }, h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, p.name), h('span', { class: 'mono row-sub' }, formatNumber(p.number))), h('button', { class: 'icon-btn', 'aria-label': `Usuń: ${p.name}`, onclick: () => { data.personal = data.personal.filter((x) => x.number !== p.number); save(); render(); } }, icon('x', 18)))))
+      : h('p', { class: 'note' }, 'Lista jest pusta.'),
+    addForm({ id: 'pw', legend: 'Dodaj bezpieczny numer', namePh: 'Nazwa, np. Przychodnia', withAuto: false, onAdd: (name, number) => { if (!data.personal.some((p) => p.number === number)) data.personal.push({ number, name }); } }),
+    h('h2', { class: 'sec' }, 'Skrzynka nadawcza (symulacja)'),
+    data.outbox.length
+      ? h('ul', { class: 'list' }, [...data.outbox].reverse().slice(0, 8).map((m) => h('li', { class: 'msgrow' }, h('div', { class: 'row-sub' }, `${fmtTime(m.ts)} · do: ${m.to}${m.auto ? ' · automatycznie' : ''}`), h('p', { class: 'msg' }, m.text))))
+      : h('p', { class: 'note' }, 'Brak wysłanych wiadomości. Prototyp nie wysyła prawdziwych SMS-ów.'),
+  );
+}
+
+function addForm({ id, legend, namePh, withAuto, onAdd }) {
+  return h(
+    'form',
+    {
+      class: 'card form',
+      onsubmit: (e) => {
+        e.preventDefault();
+        const name = document.getElementById(`${id}-name`).value.trim();
+        const number = normalize(document.getElementById(`${id}-num`).value);
+        const auto = withAuto ? document.getElementById(`${id}-auto`).checked : false;
+        if (!name || !isValidNumber(number)) {
+          ui.errors[id] = 'Podaj nazwę i poprawny numer telefonu.';
+          ui.focusId = `${id}-name`;
+          render();
+          return;
+        }
+        ui.errors[id] = '';
+        onAdd(name, number, auto);
+        save();
+        render();
+      },
+    },
+    h('p', { class: 'lbl strong' }, legend),
+    h('label', { class: 'lbl', for: `${id}-name` }, 'Nazwa'),
+    h('input', { id: `${id}-name`, class: 'input', type: 'text', autocomplete: 'off', placeholder: namePh }),
+    h('label', { class: 'lbl', for: `${id}-num` }, 'Numer telefonu'),
+    h('input', { id: `${id}-num`, class: 'input mono', type: 'tel', inputmode: 'tel', autocomplete: 'off', placeholder: '+48 600 000 000' }),
+    withAuto ? h('label', { class: 'check' }, h('input', { id: `${id}-auto`, type: 'checkbox' }), h('span', {}, 'Wysyłaj alert automatycznie (tryb senior)')) : null,
+    h('p', { class: 'err' }, ui.errors[id] || ''),
+    h('button', { class: 'btn', type: 'submit' }, icon('userPlus', 18), 'Dodaj'),
+  );
+}
+
+/* ---------- Ekran: nauka ---------- */
+
+const LESSONS = [
+  { t: 'Fałszywy konsultant banku', d: 'Dzwoni „pracownik banku”, mówi o podejrzanej transakcji i prosi o potwierdzenie salda, danych lub kodu. Podszywa się też pod numer infolinii.', a: 'Rozłącz się i zadzwoń sam na numer z oficjalnej strony banku lub z karty. Bank nie prosi przez telefon o kody BLIK, hasła ani o przelew na „bezpieczne konto”.' },
+  { t: '„Bezpieczne konto”', d: 'Rozmówca przekonuje, że pieniądze są zagrożone, i każe przelać je na „konto techniczne” lub „chronione”.', a: 'Żadna instytucja nie wymaga przelewu na takie konto. To zawsze sygnał oszustwa. Przerwij rozmowę i skontaktuj się z bankiem.' },
+  { t: 'Zdalny dostęp do telefonu', d: 'Oszust prosi o instalację aplikacji do zdalnej pomocy, by „zabezpieczyć” konto lub „cofnąć” przelew.', a: 'Nie instaluj aplikacji na polecenie rozmówcy i nie udostępniaj ekranu. Dostęp zdalny pozwala wykonać przelewy w Twoim imieniu.' },
+  { t: 'Kod BLIK lub kod z SMS', d: 'Rozmówca prosi o „potwierdzenie” kodem BLIK albo kodem z wiadomości, np. przy rzekomej zwrotnej wpłacie.', a: 'Kod BLIK i kody SMS służą tylko do Twoich płatności. Nigdy nie podawaj ich nikomu przez telefon.' },
+  { t: 'Dopłata do paczki lub urzędowa należność', d: 'Dzwoni „kurier” lub „urząd” i prosi o szybką dopłatę, PESEL albo dane karty.', a: 'Nie podawaj PESEL ani danych karty. Sprawdź sprawę w oficjalnym serwisie firmy kurierskiej lub urzędu, korzystając z numeru, który znajdziesz samodzielnie.' },
+];
+
+function screenLearn() {
+  return h(
+    'div',
+    { class: 'stack' },
+    h('p', { class: 'lede' }, 'Typowe scenariusze oszustw telefonicznych i to, jak na nie reagować.'),
+    LESSONS.map((l) => h('details', { class: 'lesson' }, h('summary', {}, h('span', {}, l.t), icon('chevron', 18)), h('p', {}, l.d), h('p', { class: 'lesson-a' }, h('strong', {}, 'Co zrobić: '), l.a))),
+    h('p', { class: 'fine' }, 'Zasada ogólna: nie podejmuj decyzji pod presją czasu. Rozłącz się i oddzwoń na numer, który sam znajdziesz.'),
+  );
+}
+
+/* ---------- Ekran: więcej ---------- */
+
+function screenMore() {
+  if (ui.sub === 'settings') return screenSettings();
+  if (ui.sub === 'moderator') return screenModerator();
+  if (ui.sub === 'uat') return screenUat();
+  const nav = (icn, title, sub, target) => h('li', {}, h('button', { class: 'row', onclick: () => go('more', target) }, h('span', { class: 'ic big' }, icon(icn, 22)), h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, title), h('span', { class: 'row-sub' }, sub)), icon('chevron', 18)));
+  return h(
+    'div',
+    { class: 'stack' },
+    h('ul', { class: 'list' }, nav('shield', 'Ustawienia', 'Próg ostrzeżeń, blokada, asystent, synchronizacja', 'settings'), nav('gavel', 'Panel moderatora', 'Zgłoszenia, konflikty, biała lista', 'moderator'), nav('clipboard', 'Testy akceptacyjne', 'Wynik automatycznych testów UAT', 'uat')),
+    h('p', { class: 'fine' }, 'Prototyp (PoC). Dane referencyjne, numery i baza CERT są demonstracyjne. Skala punktowa jest propozycją do prototypu i nie ma zweryfikowanej skuteczności wykrywania oszustw.'),
+  );
+}
+
+function screenSettings() {
+  const s = data.settings;
+  const sel = (id, value, options, onchange) => h('select', { id, class: 'input', onchange: (e) => onchange(e.target.value) }, options.map(([v, l]) => h('option', { value: v, selected: v === value }, l)));
+  const toggle = (label, hint, checked, onchange) => h('label', { class: 'setrow' }, h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, label), hint ? h('span', { class: 'row-sub' }, hint) : null), h('span', { class: 'switch' }, h('input', { type: 'checkbox', checked, onchange: (e) => onchange(e.target.checked) }), h('span', { class: 'sw' })));
+  const lvOptions = [['UNKNOWN', 'Od nieznanego (UNKNOWN)'], ['SUSPICIOUS', 'Od podejrzanego (SUSPICIOUS)'], ['HIGH_RISK', 'Tylko wysokie ryzyko (HIGH_RISK)']];
+  return h(
+    'div',
+    { class: 'stack' },
+    h('div', { class: 'card' }, h('label', { class: 'lbl', for: 'set-warn' }, 'Ostrzegaj od poziomu'), sel('set-warn', s.warnFrom, lvOptions, (v) => { s.warnFrom = v; save(); render(); }), h('p', { class: 'fine' }, 'Od tego poziomu ekran połączenia pokazuje akcje: „Zweryfikuj bank” i „Skonsultuj połączenie”.')),
+    h('div', { class: 'card' }, toggle('Prosty widok dla seniora', 'Duże litery, jeden komunikat, dwa przyciski. Bez zakładek i ustawień.', s.senior, (v) => { s.senior = v; save(); render(); })),
+    h('div', { class: 'card' }, toggle('Blokuj automatycznie', 'Domyślnie wyłączone. Blokada działa tylko po Twoim włączeniu.', s.autoBlock, (v) => { s.autoBlock = v; save(); render(); }), s.autoBlock ? h('div', {}, h('label', { class: 'lbl', for: 'set-block' }, 'Blokuj od poziomu'), sel('set-block', s.blockFrom, lvOptions.slice(1), (v) => { s.blockFrom = v; save(); render(); })) : null),
+    h('div', { class: 'card' }, toggle('Asystent rozmowy ze śledzeniem', 'Dobrowolny, domyślnie wyłączony. Symulacja tekstowa, bez nagrywania dźwięku.', s.assistant === 'on', (v) => { s.assistant = v ? 'on' : 'off'; save(); render(); })),
+    h('div', { class: 'card' }, toggle('Tryb offline (symulacja)', 'Zgłoszenia trafiają do kolejki i są wysyłane po powrocie sieci.', s.offline, (v) => setOffline(v)), h('p', { class: 'row-sub' }, `Baza lokalna: wersja ${localDb.state.version}${localDb.syncedAt ? ', synchronizacja ' + fmtTime(localDb.syncedAt) : ''}`), h('p', { class: 'row-sub' }, `Serwer: wersja ${server.state.version}. W kolejce zgłoszeń: ${reports.queue.length}`), h('button', { class: 'btn', disabled: s.offline, onclick: () => { const sent = reports.flush(); localDb.syncFrom(server); save(); toast(sent ? `Wysłano ${sent} zgłoszeń. Baza zsynchronizowana.` : 'Baza zsynchronizowana.'); } }, icon('refresh', 18), 'Synchronizuj teraz')),
+    h('div', { class: 'card' }, h('p', { class: 'lbl strong' }, 'Dane demonstracyjne'), ui.confirmReset ? h('div', { class: 'ask-btns' }, h('button', { class: 'btn danger', onclick: () => { resetAll(); ui.confirmReset = false; ui.tab = 'sim'; ui.sub = null; toast('Przywrócono dane demonstracyjne.'); } }, 'Tak, przywróć'), h('button', { class: 'btn', onclick: () => { ui.confirmReset = false; render(); } }, 'Anuluj')) : h('button', { class: 'btn', onclick: () => { ui.confirmReset = true; render(); } }, 'Przywróć dane demo'), h('p', { class: 'fine' }, 'Usuwa historię, zgłoszenia i zmiany moderatora.')),
+  );
+}
+
+/* ---------- Ekran: moderator ---------- */
+
+function afterModeration(msg) {
+  if (!data.settings.offline) localDb.syncFrom(server);
+  save();
+  toast(msg);
+}
+
+function screenModerator() {
+  const queue = moderationQueue(server.state);
+  const st = server.state;
+  const wl = Object.entries(st.whitelist);
+  return h(
+    'div',
+    { class: 'stack' },
+    h('p', { class: 'note' }, 'W prototypie panel nie wymaga logowania. W wersji produkcyjnej dostęp wymaga roli moderatora i rejestru działań.'),
+    h('h2', { class: 'sec' }, `Kolejka moderacji (${queue.length})`),
+    queue.length
+      ? queue.map((q) => {
+          const rep = q.rec.reports;
+          const by = (v) => new Set(rep.filter((r) => r.verdict === v && r.state !== 'REJECTED').map((r) => r.reporterId)).size;
+          return h(
+            'article',
+            { class: 'card mod' },
+            h('div', { class: 'mod-head' }, h('span', { class: 'mono row-title' }, q.rec.display || 'numer (hash)'), q.conflict ? h('span', { class: 'tag warn' }, 'Konflikt z białą listą') : null, q.rec.status === 'verified_fraud' ? h('span', { class: 'tag bad' }, 'Potwierdzone oszustwo') : null),
+            q.whitelist ? h('p', { class: 'row-sub' }, `Na białej liście: ${q.whitelist.name}`) : null,
+            h('p', { class: 'row-sub' }, `Oszustwo: ${by('fraud')} · bezpieczny: ${by('safe')} · nie wiem: ${by('unknown')} · oczekujących: ${q.pending}`),
+            h(
+              'div',
+              { class: 'mod-btns' },
+              h('button', { class: 'btn danger sm', onclick: () => { confirmFraud(st, q.hash); afterModeration('Potwierdzono oszustwo.'); } }, 'Potwierdź oszustwo'),
+              h('button', { class: 'btn ok sm', onclick: () => { confirmSafe(st, q.hash); afterModeration('Zatwierdzono jako bezpieczny.'); } }, 'Zatwierdź jako bezpieczny'),
+              h('button', { class: 'btn sm', onclick: () => { rejectPending(st, q.hash); afterModeration('Zgłoszenia odrzucone.'); } }, 'Odrzuć zgłoszenia'),
+              h('button', { class: 'btn sm', onclick: () => { resetNeutral(st, q.hash); afterModeration('Przywrócono status neutralny.'); } }, 'Przywróć neutralny'),
+              q.whitelist ? h('button', { class: 'btn sm', onclick: () => { removeWhitelist(st, q.hash); afterModeration('Usunięto z białej listy.'); } }, 'Usuń z białej listy') : null,
+            ),
+          );
+        })
+      : h('p', { class: 'note' }, 'Kolejka jest pusta. Zgłoś numer z poziomu historii lub po rozmowie, a pojawi się tutaj.'),
+    h('h2', { class: 'sec' }, `Globalna biała lista (${wl.length})`),
+    h('ul', { class: 'list' }, wl.map(([hash, w]) => h('li', { class: 'contact' }, h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, w.name), h('span', { class: 'mono row-sub' }, `${w.display} · ${w.category}`)), h('button', { class: 'icon-btn', 'aria-label': `Usuń z białej listy: ${w.name}`, onclick: () => { removeWhitelist(st, hash); afterModeration('Usunięto z białej listy.'); } }, icon('x', 18))))),
+    h(
+      'form',
+      {
+        class: 'card form',
+        onsubmit: (e) => {
+          e.preventDefault();
+          const name = document.getElementById('wl-name').value.trim();
+          const n = normalize(document.getElementById('wl-num').value);
+          const category = document.getElementById('wl-cat').value;
+          if (!name || !isValidNumber(n)) {
+            ui.errors.wl = 'Podaj nazwę i poprawny numer.';
+            ui.focusId = 'wl-name';
+            render();
+            return;
+          }
+          ui.errors.wl = '';
+          addWhitelist(st, hashNumber(n), formatNumber(n), { name, category });
+          afterModeration('Dodano do białej listy.');
+        },
+      },
+      h('p', { class: 'lbl strong' }, 'Dodaj numer do białej listy'),
+      h('label', { class: 'lbl', for: 'wl-name' }, 'Nazwa podmiotu'),
+      h('input', { id: 'wl-name', class: 'input', type: 'text', autocomplete: 'off', placeholder: 'np. Infolinia banku' }),
+      h('label', { class: 'lbl', for: 'wl-num' }, 'Numer telefonu'),
+      h('input', { id: 'wl-num', class: 'input mono', type: 'tel', inputmode: 'tel', autocomplete: 'off', placeholder: '+48 22 000 00 00' }),
+      h('label', { class: 'lbl', for: 'wl-cat' }, 'Kategoria'),
+      h('select', { id: 'wl-cat', class: 'input' }, ['bank', 'urząd', 'służby', 'inne'].map((c) => h('option', { value: c }, c))),
+      h('p', { class: 'err' }, ui.errors.wl || ''),
+      h('button', { class: 'btn', type: 'submit' }, 'Dodaj do listy'),
+    ),
+  );
+}
+
+/* ---------- Ekran: testy ---------- */
+
+function screenUat() {
+  const results = runUat();
+  const passed = results.filter((r) => r.ok).length;
+  return h(
+    'div',
+    { class: 'stack' },
+    h('div', { class: `card summary ${passed === results.length ? 'good' : 'bad'}` }, h('p', { class: 'big' }, `${passed} / ${results.length}`), h('p', {}, passed === results.length ? 'Wszystkie testy akceptacyjne zaliczone' : 'Są testy niezaliczone')),
+    h('p', { class: 'fine' }, 'Testy uruchamiają się na świeżych danych demonstracyjnych, niezależnie od Twojej historii i zmian moderatora.'),
+    results.map((r) => h('details', { class: 'lesson' }, h('summary', {}, h('span', {}, h('span', { class: 'mono tid' }, r.id), ' ', r.name), h('span', { class: `res ${r.ok ? 'pass' : 'fail'}` }, r.ok ? 'Zaliczony' : 'Błąd')), h('p', {}, h('strong', {}, 'Cel: '), r.goal), h('p', {}, h('strong', {}, 'Kroki: '), r.steps.join(' ')), h('p', {}, h('strong', {}, 'Oczekiwany wynik: '), r.expected), h('p', { class: 'fine' }, `Wynik: ${r.detail}`))),
+  );
+}
+
+render();
+
+</script>
+</body>
+</html>
